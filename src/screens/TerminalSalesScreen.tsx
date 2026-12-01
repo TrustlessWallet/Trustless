@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { TerminalSearchInput } from '../components/TerminalSearchInput';
 import type { TerminalSalesFilter } from '../services/terminalSales';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -26,7 +27,7 @@ import { useTerminalPro } from '../contexts/TerminalProContext';
 import { useWalletMode } from '../contexts/WalletModeContext';
 import type { TerminalReportSelection } from './TerminalReportsScreen';
 
-type Props = { walletId: string; network: TerminalNetwork; onClose: () => void; visible?: boolean; onOpenReports?: (selection: TerminalReportSelection) => void; onOpenSale?: (sale: TerminalSale) => void; detailSale?: TerminalSale };
+type Props = { onOpenBackup?: () => void; walletId: string; network: TerminalNetwork; onClose: () => void; visible?: boolean; onOpenReports?: (selection: TerminalReportSelection) => void; onOpenSale?: (sale: TerminalSale) => void; detailSale?: TerminalSale };
 type Cursor = { at: number; id: string };
 type SalesSummary = Awaited<ReturnType<typeof getTerminalSalesSummary>>;
 type LoadState = {
@@ -89,7 +90,7 @@ function statusFor(sale: TerminalSale, now: number): { label: string; tone: 'pai
   }
 }
 
-export default function TerminalSalesScreen({ walletId, network, onClose, visible = true, onOpenReports, onOpenSale, detailSale }: Props) {
+export default function TerminalSalesScreen({ walletId, network, onClose, visible = true, onOpenBackup, onOpenReports, onOpenSale, detailSale }: Props) {
   const { theme } = useTheme();
   const focused = useIsFocused();
   const headerEnabled = useContext(TerminalSheetInteractionContext) && focused;
@@ -333,6 +334,17 @@ export default function TerminalSalesScreen({ walletId, network, onClose, visibl
   const summary = state.identity.startsWith(periodIdentity) ? state.summary : null;
   const shown = sales;
   const paidCount = summary?.receivedCount ?? 0;
+  const reminderKey = `@terminalBackupPrompt:${scope}`;
+  const [backupPrompt, setBackupPrompt] = useState('');
+  useEffect(() => {
+    let current = true;
+    if (visible && reportOwner && onOpenBackup && paidCount > 0) {
+      void AsyncStorage.getItem(reminderKey).then(value => {
+        if (current) setBackupPrompt(value ? '' : reminderKey);
+      }).catch(() => {});
+    }
+    return () => { current = false; };
+  }, [visible, reportOwner, reminderKey, paidCount, !!onOpenBackup]);
   const totals = useMemo(() => totalsFor(summary), [summary]);
   const detailKey = selected?.scope === scope ? `${scope}:${selected.id}` : '';
   const detail = detailState.key === detailKey ? detailState.sale ?? undefined : undefined;
@@ -485,6 +497,15 @@ export default function TerminalSalesScreen({ walletId, network, onClose, visibl
       }} onDraftChange={draft => setCustomEditor({ scope, draft })} onApply={applyCustomRange} onCancel={() => setCustomEditor(null)} /> : null}
     {!detail ? <>
       {!showSearchResults ? <>
+      {reportOwner && visible && paidCount > 0 && onOpenBackup && backupPrompt === reminderKey ? <View style={styles.summary}>
+        <Text style={styles.emptyTitle}>Keep a copy of your sales</Text>
+        <Text style={styles.emptyBody}>Your recovery phrase restores wallet keys. An encrypted Terminal backup restores your sales and catalog.</Text>
+        <TouchableOpacity accessibilityRole="button" onPress={onOpenBackup}><Text style={styles.emptyTitle}>Open backup</Text></TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" onPress={() => {
+          setBackupPrompt('');
+          void AsyncStorage.setItem(reminderKey, 'dismissed').catch(() => {});
+        }}><Text style={styles.emptyBody}>Dismiss reminder</Text></TouchableOpacity>
+      </View> : null}
       {periodError ? <Text accessibilityRole="alert" style={styles.exportError}>Couldn’t open that period. Try again.</Text> : null}
       {exportError ? <Text style={styles.exportError}>{exportError}</Text> : null}
       <View style={styles.summary} accessibilityLabel={summarySkeleton ? loading ? 'Loading sales summary' : 'Sales summary unavailable' : 'Sales summary'}>

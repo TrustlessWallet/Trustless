@@ -57,6 +57,19 @@ it('reviews the unlocked backup before a separate restore action and disposes it
   await waitFor(() => expect(Backup.disposeTerminalBackup).toHaveBeenCalledWith(preview));
   expect(view.queryByLabelText('Restore backup')).toBeNull();
 });
+it('checks a saved file without offering a restore action', async () => {
+  const preview = { createdAt: 1000, sales: 12, refunds: 2, items: 3 };
+  (Backup.inspectTerminalBackup as jest.Mock).mockResolvedValue(preview);
+  const view = render(<TerminalBackupScreen {...props} />);
+  fireEvent.press(view.getByLabelText('Check backup tab')); fireEvent.press(view.getByLabelText('Choose backup'));
+  await waitFor(() => expect(view.getByLabelText('Check backup password')).toBeTruthy());
+  fireEvent.changeText(view.getByLabelText('Check backup password'), 'correct horse battery staple');
+  fireEvent.press(view.getByLabelText('Unlock backup'));
+  await waitFor(() => expect(view.getByText('12 sales · 2 refunds · 3 items')).toBeTruthy());
+  expect(Backup.restoreTerminalBackup).not.toHaveBeenCalled();
+  expect(view.queryByLabelText('Restore backup')).toBeNull();
+  expect(view.getByText(/Backup verified for this wallet/)).toBeTruthy();
+});
 it('does not apply a picker result after the wallet changes', async () => {
   let select!: (value: unknown) => void;
   (Picker.getDocumentAsync as jest.Mock).mockImplementation(() => new Promise(resolve => { select = resolve; }));

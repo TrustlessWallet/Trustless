@@ -108,9 +108,9 @@ function CheckoutVisibility({ onChange, children }: { onChange: (focused: boolea
   return <>{children}</>;
 }
 
-function SalesRoute({ walletId, network, rootVisible, onClose, onOpenReports, onOpenSale, sale }: { walletId: string; network: ReturnType<typeof terminalNetwork>; rootVisible: boolean; onClose: () => void; onOpenReports?: (selection: TerminalReportSelection) => void; onOpenSale?: (sale: TerminalSale) => void; sale?: TerminalSale }) {
+function SalesRoute({ walletId, network, rootVisible, onClose, onOpenBackup, onOpenReports, onOpenSale, sale }: { walletId: string; network: ReturnType<typeof terminalNetwork>; rootVisible: boolean; onClose: () => void; onOpenBackup?: () => void; onOpenReports?: (selection: TerminalReportSelection) => void; onOpenSale?: (sale: TerminalSale) => void; sale?: TerminalSale }) {
   const focused = useIsFocused();
-  return <TerminalSalesScreen walletId={walletId} network={network} visible={rootVisible && focused} onClose={onClose} onOpenReports={onOpenReports} onOpenSale={onOpenSale} detailSale={sale} />;
+  return <TerminalSalesScreen walletId={walletId} network={network} visible={rootVisible && focused} onOpenBackup={onOpenBackup} onClose={onClose} onOpenReports={onOpenReports} onOpenSale={onOpenSale} detailSale={sale} />;
 }
 
 function ReportsRoute({ walletId, network, rootVisible, selection, settingsUnit, onClose }: { walletId: string; network: ReturnType<typeof terminalNetwork>; rootVisible: boolean; selection: TerminalReportSelection; settingsUnit: TerminalUnit | null | undefined; onClose: () => void }) {
@@ -783,7 +783,7 @@ export default function TerminalScreen({ visible = true, onExit }: { visible?: b
       {({ navigation }) => <TerminalSettingsScreen unit={unit} onSelectUnit={selectUnit} getTerminalDraft={getTerminalDraft} onOpenItems={() => navigation.navigate('Items')} onOpenReceipts={() => navigation.navigate('ReceiptSettings')} onOpenBackup={() => navigation.navigate('Backup')} onClose={() => navigation.goBack()} />}
     </TerminalStack.Screen>
     <TerminalStack.Screen name="Sales" options={sheetOptions}>
-      {({ navigation }) => activeWallet ? <SalesRoute walletId={activeWallet.id} network={network} rootVisible={visible} onClose={() => navigation.goBack()} onOpenReports={selection => navigation.navigate('Reports', { walletId: activeWallet.id, network, selection })} onOpenSale={sale => navigation.navigate('SaleDetails', { walletId: activeWallet.id, network, sale })} /> : null}
+      {({ navigation }) => activeWallet ? <SalesRoute walletId={activeWallet.id} network={network} rootVisible={visible} onClose={() => navigation.goBack()} onOpenBackup={() => navigation.navigate('Backup')} onOpenReports={selection => navigation.navigate('Reports', { walletId: activeWallet.id, network, selection })} onOpenSale={sale => navigation.navigate('SaleDetails', { walletId: activeWallet.id, network, sale })} /> : null}
     </TerminalStack.Screen>
     <TerminalStack.Screen name="SaleDetails" options={sheetOptions}>
       {({ navigation, route }) => activeWallet?.id === route.params.walletId && network === route.params.network ? <SalesRoute walletId={route.params.walletId} network={route.params.network} sale={route.params.sale} rootVisible={visible} onClose={() => navigation.goBack()} /> : null}
