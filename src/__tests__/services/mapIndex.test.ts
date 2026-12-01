@@ -49,7 +49,7 @@ describe('map point preparation', () => {
     let categoryReads = 0;
     const source: BtcMapElement[] = [{
       id: 'lazy', lat: 1, lon: 2,
-      tags: { category: { toString: () => { categoryReads++; return 'restaurant'; } } },
+      tags: { shop: { toString() { categoryReads++; return 'restaurant'; } } },
     }];
 
     expect(merchants(getMapIndex(source, null)).map(merchant => merchant.id)).toEqual(['lazy']);

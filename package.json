@@ -4,6 +4,8 @@
   "main": "index.ts",
   "scripts": {
     "test": "jest",
+    "pretypecheck": "node src/scripts/write-version.js",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
     "eas-build-post-install": "node src/scripts/write-version.js",
     "prestart": "node src/scripts/write-version.js",
     "preios": "node src/scripts/write-version.js",

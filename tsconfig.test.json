@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "types": ["node", "react", "jest"] },
+  "include": ["src/__tests__/**/*", "jest_setup.ts", "src/**/*.d.ts"],
+  "exclude": ["node_modules"]
+}
