@@ -14,6 +14,7 @@ import CustomMarker from '../components/Map/CustomMarker';
 import ClusterMarker from '../components/Map/ClusterMarker';
 import MerchantBottomSheet from '../components/Map/MerchantBottomSheet';
 import { BTC_MAP_API_URL, btcMapFetcher, BtcMapElement } from '../services/btcmap';
+import { readMapSnapshot } from '../services/mapSnapshot';
 import { FILTER_GROUPS, getMapIndex, peekMapIndex } from '../services/mapIndex';
 import { GlassView } from '../components/GlassView';
 import { useIsFocused } from '@react-navigation/native';
@@ -56,11 +57,19 @@ export default function MapScreen() {
   const [activeFilter, setActiveFilter] = useState<string | null>(null);
   const [processingFilter, setProcessingFilter] = useState<string | null>(null);
 
-  const { data: elements, error, isLoading } = useSWR<BtcMapElement[]>(
+  const [cached, setCached] = useState<BtcMapElement[]>();
+  useEffect(() => {
+    let mounted = true;
+    void readMapSnapshot().then(value => { if (mounted && value) setCached(value.elements); });
+    return () => { mounted = false; };
+  }, []);
+  const { data: elements, error, isLoading: fetching } = useSWR<BtcMapElement[]>(
     BTC_MAP_API_URL,
     btcMapFetcher,
-    { revalidateOnFocus: false }
+    { revalidateOnFocus: false, fallbackData: cached }
   );
+
+  const isLoading = fetching && !elements;
 
   useEffect(() => {
     if (!elements?.length) {
@@ -345,7 +354,7 @@ export default function MapScreen() {
 
         {error && (
           <View style={styles.errorContainer}>
-            <Text style={styles.errorText}>Failed to load map data.</Text>
+            <Text style={styles.errorText}>{elements ? 'Showing saved places. Could not refresh.' : 'Failed to load map data.'}</Text>
           </View>
         )}
 
