@@ -53,6 +53,21 @@ describe('NFC Payload Parsing (scanLightningInvoice)', () => {
         }
     };
 
+    it('keeps scan data and native decoder errors out of console output', async () => {
+        const logs = (['log', 'warn', 'error', 'info', 'debug'] as const)
+            .map(level => jest.spyOn(console, level).mockImplementation(() => {}));
+        try {
+            const invoice = 'lnbc100n1privatefixture';
+            setupMockNfcPayload(invoice);
+            await expect(scanLightningInvoice()).resolves.toBe(invoice);
+            (Ndef.decodeMessage as jest.Mock).mockImplementationOnce(() => { throw new Error(invoice); });
+            await expect(scanLightningInvoice()).rejects.toThrow(invoice);
+            for (const log of logs) expect(log).not.toHaveBeenCalled();
+        } finally {
+            for (const log of logs) log.mockRestore();
+        }
+    });
+
     it('extracts a pure BOLT11 invoice', async () => {
         const bolt11 = 'lnbc100n1pjxyz12345';
         setupMockNfcPayload(bolt11);
