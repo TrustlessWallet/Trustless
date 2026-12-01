@@ -10,6 +10,7 @@ import * as bitcoin from 'bitcoinjs-lib';
 export let IS_TESTNET = false;
 const SETTINGS_NETWORK_KEY = '@network_preference';
 const CUSTOM_ELECTRUM_NODE_KEY = '@customElectrumNode'; // Legacy JSON preference
+export const PUBLIC_FALLBACK_KEY = '@electrumPublicFallback';
 const CUSTOM_NODE_URL_KEY = '@customNodeUrl';
 // This preference is only for the user's explicitly selected custom node.
 export const CUSTOM_NODE_ALLOW_SELF_SIGNED_KEY = '@allowSelfSigned';
@@ -269,6 +270,7 @@ export class CustomElectrumClient {
 // -------------------------------------------------------------
 
 let client: CustomElectrumClient | null = null;
+let connectionGeneration = 0;
 let connectionPromise: Promise<CustomElectrumClient> | null = null;
 
 const peerCooldowns = new Map<string, number>();
@@ -347,6 +349,13 @@ export const getElectrumClient = async (): Promise<CustomElectrumClient> => {
     return connectionPromise;
   }
 
+  const generation = connectionGeneration;
+  const checkCurrent = (candidate?: CustomElectrumClient) => {
+    if (generation !== connectionGeneration) {
+      candidate?.forceClose();
+      throw new Error('Node selection changed.');
+    }
+  };
   connectionPromise = (async () => {
     try {
       const netStr = await AsyncStorage.getItem(SETTINGS_NETWORK_KEY);
@@ -360,23 +369,25 @@ export const getElectrumClient = async (): Promise<CustomElectrumClient> => {
       if (customNodeStr) {
         try {
           const parsed = parseCustomNode(customNodeStr);
-          if (parsed) {
-            console.log(`  🔌 Attempting custom node ${parsed.host}...`);
-            const cl = new CustomElectrumClient(parsed.host, parsed.port, parsed.protocol, allowSelfSigned);
-            await cl.connect(5000);
-            client = cl;
+          if (!parsed) throw new Error('Invalid saved Electrum node.');
+          checkCurrent();
+          console.log(`  🔌 Attempting custom node ${parsed.host}...`);
+          const cl = new CustomElectrumClient(parsed.host, parsed.port, parsed.protocol, allowSelfSigned);
+          await cl.connect(5000);
+          checkCurrent(cl);
+          client = cl;
 
-            cl.onCloseCallback = () => {
-              if (client === cl) {
-                client = null;
-                connectionPromise = null;
-                if (AppState.currentState === 'active') getElectrumClient().catch(() => { });
-              }
-            };
-            return cl;
-          }
+          cl.onCloseCallback = () => {
+            if (client === cl) {
+              client = null;
+              connectionPromise = null;
+              if (AppState.currentState === 'active') getElectrumClient().catch(() => { });
+            }
+          };
+          return cl;
         } catch (e) {
-          console.warn('  ⚠️ Custom node failed. Falling back to public peers.', e);
+          checkCurrent();
+          if (await AsyncStorage.getItem(PUBLIC_FALLBACK_KEY) !== 'true') throw e;
         }
       }
 
@@ -411,7 +422,9 @@ export const getElectrumClient = async (): Promise<CustomElectrumClient> => {
       while (freshCandidates.length > 0) {
         const batch = freshCandidates.splice(0, 3);
         try {
+          checkCurrent();
           const winner = await raceConnections(batch);
+          checkCurrent(winner);
           client = winner;
 
           winner.onCloseCallback = () => {
@@ -426,13 +439,14 @@ export const getElectrumClient = async (): Promise<CustomElectrumClient> => {
 
           return winner;
         } catch (err) {
+          checkCurrent();
           console.warn(`  ⚠️ Batch failed. Trying next batch if available...`);
         }
       }
 
       throw new Error("All peers exhausted or blocked.");
     } catch (error) {
-      connectionPromise = null;
+      if (generation === connectionGeneration) connectionPromise = null;
       throw error;
     }
   })();
@@ -459,11 +473,11 @@ export const getActiveHostName = (): string | null => {
 };
 
 export const resetElectrumClient = () => {
-  if (client) {
-    client.forceClose();
-  }
+  connectionGeneration++;
+  const previous = client;
   client = null;
   connectionPromise = null;
+  previous?.forceClose();
 };
 
 export const resetActiveConnection = () => {
