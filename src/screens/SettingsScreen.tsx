@@ -13,7 +13,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types';
 import { NETWORK_NAME, IS_TESTNET, setNetwork } from '../constants/network';
 import { StyledInput } from '../components/StyledInput';
-import { getElectrumClient, resetActiveConnection, getActiveHostName, test_custom_node_connection } from '../services/electrum';
+import { PUBLIC_FALLBACK_KEY, getElectrumClient, resetActiveConnection, getActiveHostName, test_custom_node_connection } from '../services/electrum';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import build_info from '../constants/build.json';
@@ -84,6 +84,7 @@ const SettingsScreen = () => {
   const tap_step_speedup_ref = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [custom_node_url, set_custom_node_url] = useState('');
+  const [publicFallback, setPublicFallback] = useState(false);
   const [allow_self_signed, set_allow_self_signed] = useState(false);
   const [is_editing_node, set_is_editing_node] = useState(false);
   const [connection_status, set_connection_status] = useState<'idle' | 'testing' | 'connected' | 'failed'>('idle');
@@ -146,9 +147,10 @@ const SettingsScreen = () => {
       const saved_node = await AsyncStorage.getItem(CUSTOM_NODE_URL_KEY);
       const saved_self_signed = await AsyncStorage.getItem(ALLOW_SELF_SIGNED_KEY);
 
+      setPublicFallback(await AsyncStorage.getItem(PUBLIC_FALLBACK_KEY) === 'true');
       if (saved_node) {
         set_custom_node_url(saved_node);
-        set_connection_status('connected');
+        set_connection_status(getActiveHostName() ? 'connected' : 'idle');
       }
 
       if (saved_self_signed === 'true') {
@@ -252,12 +254,15 @@ const SettingsScreen = () => {
                 AUTO_LOCK_TIME_KEY,
                 HIDE_WALLET_BALANCE_KEY,
                 CUSTOM_NODE_URL_KEY,
+                '@customElectrumNode',
+                PUBLIC_FALLBACK_KEY,
                 ALLOW_SELF_SIGNED_KEY,
                 NETWORK_PREF_KEY,
                 '@lastActiveTime'
               ]);
 
               set_custom_node_url('');
+              setPublicFallback(false);
               set_allow_self_signed(false);
               set_connection_status('idle');
               set_default_wallet_mode('On-chain');
@@ -396,6 +401,8 @@ const SettingsScreen = () => {
     const trimmed = custom_node_url.trim().replace(/^https?:\/\//, '');
 
     if (trimmed.length === 0) {
+      await AsyncStorage.removeItem(PUBLIC_FALLBACK_KEY);
+      setPublicFallback(false);
       await AsyncStorage.removeItem(CUSTOM_NODE_URL_KEY);
       await AsyncStorage.removeItem('@customElectrumNode');
       await AsyncStorage.removeItem(ALLOW_SELF_SIGNED_KEY);
@@ -422,19 +429,26 @@ const SettingsScreen = () => {
     const is_connected = await test_custom_node_connection(trimmed, allow_self_signed);
 
     if (is_connected) {
-      await AsyncStorage.setItem(CUSTOM_NODE_URL_KEY, trimmed);
+      await AsyncStorage.multiSet([[PUBLIC_FALLBACK_KEY, String(publicFallback)], [CUSTOM_NODE_URL_KEY, trimmed], [ALLOW_SELF_SIGNED_KEY, String(allow_self_signed)]]);
       await AsyncStorage.removeItem('@customElectrumNode');
-      await AsyncStorage.setItem(ALLOW_SELF_SIGNED_KEY, allow_self_signed ? 'true' : 'false');
+
 
       resetActiveConnection();
-      await getElectrumClient();
+      try {
+        await getElectrumClient();
+      } catch {
+        set_active_host(null);
+        set_connection_status('failed');
+        Alert.alert('Connection failed', 'Your node settings were saved. Check the connection and try again.');
+        return;
+      }
 
       set_connection_status('connected');
       set_is_editing_node(false);
       Keyboard.dismiss();
       triggerRefresh();
       set_active_host(getActiveHostName());
-      Alert.alert("Success", "Connected to custom node successfully.");
+      Alert.alert('Connected', `Active Electrum node: ${getActiveHostName()}`);
     } else {
       set_connection_status('failed');
       Alert.alert(
@@ -692,6 +706,12 @@ const SettingsScreen = () => {
                   <Text style={styles.checkbox_label}>Allow self-signed certificates</Text>
                 </TouchableOpacity>
 
+                <TouchableOpacity accessibilityRole="checkbox" accessibilityState={{ checked: publicFallback }}
+                  style={styles.checkbox_row} onPress={() => setPublicFallback(!publicFallback)}>
+                  <Feather name={publicFallback ? 'check-square' : 'square'} size={20} color={theme.colors.primary} />
+                  <Text style={styles.checkbox_label}>Use public nodes if my node is offline</Text>
+                </TouchableOpacity>
+                <Text style={styles.helper_text}>Public nodes can see the wallet address queries sent to them.</Text>
                 <TouchableOpacity
                   style={[styles.save_button, connection_status === 'testing' && styles.disabled_button]}
                   onPress={handle_save_node_url}

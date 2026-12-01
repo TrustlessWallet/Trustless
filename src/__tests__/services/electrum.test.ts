@@ -170,8 +170,17 @@ describe('Electrum Service', () => {
             expect(client.isConnected).toBe(true);
         });
 
-        it('falls back to hardcoded peers if custom node fails', async () => {
+        it.each(['@customNodeUrl', '@customElectrumNode'])('keeps queries private when %s is unavailable', async key => {
+            (AsyncStorage.getItem as jest.Mock).mockImplementation(async name => name === key ? 'offline.node:50002:tls' : null);
+            mockTcp.connectTLS.mockImplementationOnce(() => { throw new Error('offline'); });
+            await expect(getElectrumClient()).rejects.toThrow();
+            expect(mockTcp.connectTLS).toHaveBeenCalledTimes(1);
+            expect(mockTcp.connectTLS.mock.calls[0][0].host).toBe('offline.node');
+        });
+
+        it('falls back to public peers only with explicit permission', async () => {
             (AsyncStorage.getItem as jest.Mock).mockImplementation((key: string) => {
+                if (key === '@electrumPublicFallback') return Promise.resolve('true');
                 if (key === '@customElectrumNode') return Promise.resolve('{"host":"bad.node.com","port":50002,"protocol":"tls"}');
                 return Promise.resolve(null);
             });
