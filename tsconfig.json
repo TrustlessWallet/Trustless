@@ -5,6 +5,14 @@
     "jsx": "react-native",
     "esModuleInterop": true,
     "moduleResolution": "bundler",
-    "downlevelIteration": true
-  }
+    "types": [
+      "react",
+      "node"
+    ]
+  },
+  "exclude": [
+    "node_modules",
+    "src/__tests__",
+    "jest_setup.ts"
+  ]
 }

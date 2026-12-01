@@ -25,7 +25,7 @@ it.each(['switch', 'unmount', 'blur'])('does not open a stale Terminal after %s'
   const ready = new Promise<void>(resolve => { finish = resolve; });
   (warmTerminalItems as jest.Mock).mockReturnValue(ready);
   const setMode = jest.fn().mockResolvedValue(undefined);
-  const { result, rerender, unmount } = renderHook(({ wallet, focused }) => useTerminalEntry(wallet, false, setMode, focused), { initialProps: { wallet, focused: true } });
+  const { result, rerender, unmount } = renderHook(({ wallet, focused }: { wallet: { id: string; type: string }; focused: boolean }) => useTerminalEntry(wallet, false, setMode, focused), { initialProps: { wallet, focused: true } });
   let opening!: Promise<void>;
   act(() => { opening = result.current.openTerminal(); });
   if (action === 'unmount') unmount();

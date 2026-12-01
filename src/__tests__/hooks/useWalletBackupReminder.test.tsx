@@ -4,7 +4,7 @@ import { isBackupPending } from '../../services/firstLaunchWallet';
 jest.mock('../../services/firstLaunchWallet', () => ({ isBackupPending: jest.fn() }));
 it('retains the reminder under sheets and while rechecking on return, then clears on confirmation', async () => {
  (isBackupPending as jest.Mock).mockResolvedValueOnce(true).mockResolvedValueOnce(true);
- const hook = renderHook(({ focused }) => useWalletBackupReminder('auto', 'Bitcoin', focused), { initialProps: { focused: true } });
+ const hook = renderHook(({ focused }: { focused: boolean }) => useWalletBackupReminder('auto', 'Bitcoin', focused), { initialProps: { focused: true } });
  await waitFor(() => expect(hook.result.current.walletId).toBe('auto'));
  hook.rerender({ focused: false });
  expect(hook.result.current.walletId).toBe('auto');
@@ -18,7 +18,7 @@ it('retains the reminder under sheets and while rechecking on return, then clear
 it('never carries the reminder to another wallet or accepts an obsolete read', async () => {
  let finish!: (pending: boolean) => void;
  (isBackupPending as jest.Mock).mockReturnValueOnce(new Promise(resolve => { finish = resolve; })).mockResolvedValueOnce(false);
- const hook = renderHook(({ id }) => useWalletBackupReminder(id, 'Bitcoin', true), { initialProps: { id: 'auto' } });
+ const hook = renderHook(({ id }: { id: string }) => useWalletBackupReminder(id, 'Bitcoin', true), { initialProps: { id: 'auto' } });
  expect(hook.result.current.ready).toBe(false);
  hook.rerender({ id: 'imported' });
  await act(async () => finish(true));

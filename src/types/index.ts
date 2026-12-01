@@ -36,6 +36,7 @@ export type UTXO = {
 };
 
 export type Transaction = {
+  confirmations?: number;
   txid: string;
   version: number;
   locktime: number;

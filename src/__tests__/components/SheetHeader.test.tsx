@@ -24,7 +24,7 @@ it.each([false, true])('keeps centered sheet geometry and themed surface in dark
   });
   const sides = header.props.children.filter((child: React.ReactElement) => child?.type === View);
   expect(sides).toHaveLength(2);
-  sides.forEach((side: React.ReactElement) => expect(StyleSheet.flatten(side.props.style).width).toBe(SHEET_HEADER_SIDE_WIDTH));
+  sides.forEach((side: React.ReactElement<React.ComponentProps<typeof View>>) => expect(StyleSheet.flatten(side.props.style).width).toBe(SHEET_HEADER_SIDE_WIDTH));
   expect(StyleSheet.flatten(view.getByText('A long sheet title').props.style)).toMatchObject({ left: 64, right: 64, textAlign: 'center', fontSize: 17 });
   expect(view.getByTestId('custom-leading')).toBeTruthy();
   expect(view.getByTestId('custom-trailing')).toBeTruthy();

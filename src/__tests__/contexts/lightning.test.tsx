@@ -70,8 +70,8 @@ function session(balance = 100) {
         removeEventListener: jest.fn(async () => true),
         receivePayment: jest.fn(async () => ({ paymentRequest: 'invoice' })),
         registerLightningAddress: jest.fn(async () => ({ lightningAddress: 'new@example.test' })),
-        parse: jest.fn(async () => ({ tag: 'Bolt11Invoice' })),
-        prepareSendPayment: jest.fn(async () => ({ amount: 123n })),
+        parse: jest.fn(async (): Promise<{ tag: string; inner?: unknown[] }> => ({ tag: 'Bolt11Invoice' })),
+        prepareSendPayment: jest.fn(async (): Promise<{ amount: bigint } | ReturnType<typeof refundPreparation>> => ({ amount: 123n })),
         sendPayment: jest.fn(async () => ({ payment: payment() })),
         getLeafOptimizationProgress: jest.fn(() => ({ isRunning: false, currentRound: 0, totalRounds: 0 })),
         cancelLeafOptimization: jest.fn(async () => {}),
@@ -149,9 +149,13 @@ function mockRefundPreparation() {
     const now = BigInt(Math.floor(Date.now() / 1000));
     a.parse.mockResolvedValue({ tag: 'Bolt11Invoice', inner: [{ network: 0, amountMsat: 123000n,
         timestamp: now, expiry: 3600n, invoice: { bolt11: refundInvoice } }] });
-    a.prepareSendPayment.mockResolvedValue({ paymentMethod: { tag: 'Bolt11Invoice', inner: {
+    a.prepareSendPayment.mockResolvedValue(refundPreparation());
+}
+
+function refundPreparation() {
+    return { paymentMethod: { tag: 'Bolt11Invoice', inner: {
         invoiceDetails: { invoice: { bolt11: refundInvoice } }, lightningFeeSats: 7n,
-    } }, amount: 123n, tokenIdentifier: undefined, conversionEstimate: undefined, feePolicy: 0 });
+    } }, amount: 123n, tokenIdentifier: undefined, conversionEstimate: undefined, feePolicy: 0 };
 }
 
 it('sends only the saved refund attempt with its ID as the SDK idempotency key', async () => {
