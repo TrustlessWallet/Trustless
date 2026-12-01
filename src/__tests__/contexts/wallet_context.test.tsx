@@ -223,6 +223,25 @@ describe('wallet_context_comprehensive_tests', () => {
         unmount();
     });
 
+    it('finishes interrupted removal before loading wallets on restart', async () => {
+        const id = 'wallet_pending_removal';
+        const network = require('../../constants/network').NETWORK_NAME;
+        const journal = `@pendingWalletRemoval:${network}`;
+        await AsyncStorage.setItem(journal, JSON.stringify([id]));
+        jest.mocked(db_delete_wallet).mockRejectedValueOnce(new Error('Storage unavailable'));
+        const first = renderHook(() => use_wallet(), { wrapper });
+        await waitFor(() => expect(first.result.current.bootstrapError).toBeTruthy());
+        expect(await AsyncStorage.getItem(journal)).toBe(JSON.stringify([id]));
+        first.unmount();
+
+        const second = renderHook(() => use_wallet(), { wrapper });
+        await waitFor(() => expect(second.result.current.loading).toBe(false));
+        expect(second.result.current.bootstrapError).toBeNull();
+        expect(await AsyncStorage.getItem(journal)).toBeNull();
+        expect(db_delete_wallet).toHaveBeenCalledWith(id);
+        second.unmount();
+    });
+
     it('switches_active_wallet', async () => {
         const mock_wallet_one = { id: 'wallet_1', name: 'Wallet 1', type: 'standard', derivedReceiveAddresses: [], derivedChangeAddresses: [], derivedAddressInfoCache: [] };
         const mock_wallet_two = { id: 'wallet_2', name: 'Wallet 2', type: 'standard', derivedReceiveAddresses: [], derivedChangeAddresses: [], derivedAddressInfoCache: [] };

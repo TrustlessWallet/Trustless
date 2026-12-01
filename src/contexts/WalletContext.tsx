@@ -91,6 +91,34 @@ const serializeWalletMutation = <T,>(operation: () => Promise<T>): Promise<T> =>
     return result;
 };
 
+// Calls run inside serializeWalletMutation. Keep the complete intent until all
+// idempotent removals finish, including when a reset spans several wallets.
+async function finishWalletRemoval(network: string, activeKey: string, requested: string[] = []) {
+    const key = `@pendingWalletRemoval:${network}`;
+    const saved = await AsyncStorage.getItem(key);
+    if (!saved && !requested.length) return;
+    const pending: unknown = saved ? JSON.parse(saved) : [];
+    if (!Array.isArray(pending) || !pending.every(id => typeof id === 'string' && id.length > 0)) {
+        throw new Error('Could not read the wallet removal record.');
+    }
+    const ids = [...new Set<string>([...pending, ...requested])];
+    if (requested.length) await AsyncStorage.setItem(key, JSON.stringify(ids));
+    for (const id of ids) {
+        await assertNoActiveExit(id);
+        await removeTerminalRefunds(id, network);
+        await removeTerminalSales(id, network);
+        await removeTerminalItems(id, network);
+        await clearTerminalReceiptBranding(id, network);
+        await clearTerminalReportPresets(id, network);
+        await clearTerminalReceiptTemplates(id, network);
+        await deleteWalletMnemonic(id);
+        const active = await Keychain.getGenericPassword({ service: activeKey });
+        if (active && active.password === id) await Keychain.resetGenericPassword({ service: activeKey });
+        await dbDeleteWallet(id);
+    }
+    await AsyncStorage.removeItem(key);
+}
+
 const reconcileSalesPayments = (walletId: string, payments: breezSdk.Payment[]) => {
     const matches = payments.flatMap(payment => {
         const details = payment.details?.inner as { invoice?: unknown } | undefined;
@@ -1663,6 +1691,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
             setBootstrapError(null);
             setLoadingSavedAddresses(true);
             try {
+                await finishWalletRemoval(NETWORK_NAME, ACTIVE_WALLET_KEY);
                 const walletsFromDb = await dbGetWallets(NETWORK_NAME);
                 if (!mounted) return;
                 setWallets(walletsFromDb);
@@ -1933,19 +1962,17 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         if (paymentInFlightRef.current || switchingRef.current) throw new Error('Please wait for the current wallet operation to finish.');
         await markFirstLaunchUsed(NETWORK_NAME, undefined, uuidv4);
         await assertNoActiveExit(walletId);
-        await removeTerminalRefunds(walletId, NETWORK_NAME);
-        await removeTerminalSales(walletId, NETWORK_NAME);
-        await removeTerminalItems(walletId, NETWORK_NAME);
-        await clearTerminalReceiptBranding(walletId, NETWORK_NAME);
-        await clearTerminalReportPresets(walletId, NETWORK_NAME);
-        await clearTerminalReceiptTemplates(walletId, NETWORK_NAME);
         if (activeWalletIdRef.current === walletId) {
             ++walletGenerationRef.current;
             activeWalletIdRef.current = null;
             setActiveWallet(null);
         }
-        await dbDeleteWallet(walletId);
-        await deleteWalletMnemonic(walletId);
+        try {
+            await finishWalletRemoval(NETWORK_NAME, ACTIVE_WALLET_KEY, [walletId]);
+        } catch (error) {
+            retryBootstrap();
+            throw error;
+        }
 
         const remaining = await dbGetWallets(NETWORK_NAME);
         setWallets(remaining);
@@ -1989,15 +2016,11 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         resetLightningState();
         void disposeActiveLightningNode().catch(() => {});
         const d = await dbGetWallets(NETWORK_NAME);
-        for (const w of d) {
-            await removeTerminalRefunds(w.id, NETWORK_NAME);
-            await removeTerminalSales(w.id, NETWORK_NAME);
-            await removeTerminalItems(w.id, NETWORK_NAME);
-            await clearTerminalReceiptBranding(w.id, NETWORK_NAME);
-            await clearTerminalReportPresets(w.id, NETWORK_NAME);
-            await clearTerminalReceiptTemplates(w.id, NETWORK_NAME);
-            await deleteWalletMnemonic(w.id);
-            await dbDeleteWallet(w.id);
+        try {
+            await finishWalletRemoval(NETWORK_NAME, ACTIVE_WALLET_KEY, d.map(wallet => wallet.id));
+        } catch (error) {
+            retryBootstrap();
+            throw error;
         }
         await Keychain.resetGenericPassword({ service: ACTIVE_WALLET_KEY });
         setWallets([]);
