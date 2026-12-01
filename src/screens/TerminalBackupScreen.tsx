@@ -15,6 +15,8 @@ import { TerminalNetwork } from '../services/terminal';
 import { createTerminalBackup, disposeTerminalBackup, inspectTerminalBackup, removeTerminalBackupFile, restoreTerminalBackup, TerminalBackupPreview } from '../services/terminalBackup';
 import TerminalSheetHeader from './TerminalSheetHeader';
 
+const modes = { create: 'Create', check: 'Check', restore: 'Restore' } as const;
+type BackupMode = keyof typeof modes;
 type Props = { walletId: string; network: TerminalNetwork; onClose: () => void };
 export default function TerminalBackupScreen({ walletId, network, onClose }: Props) {
   const { theme } = useTheme(), activeWallet = useActiveWallet(), { cashierState } = useWalletMode();
@@ -24,7 +26,7 @@ export default function TerminalBackupScreen({ walletId, network, onClose }: Pro
   const context = useRef({ scope, owner, epoch: 0 });
   if (context.current.scope !== scope || context.current.owner !== owner) context.current = { scope, owner, epoch: context.current.epoch + 1 };
   const mounted = useRef(true), busyRef = useRef(false), previewRef = useRef<TerminalBackupPreview | null>(null), fileRef = useRef('');
-  const [mode, setMode] = useState<'create' | 'restore'>('create');
+  const [mode, setMode] = useState<BackupMode>('create');
   const [password, setPassword] = useState(''), [confirmation, setConfirmation] = useState('');
   const [busy, setBusy] = useState(false), [fileName, setFileName] = useState(''), [error, setError] = useState('');
   const [preview, setPreview] = useState<TerminalBackupPreview | null>(null);
@@ -38,7 +40,7 @@ export default function TerminalBackupScreen({ walletId, network, onClose }: Pro
   }; }, []);
   useEffect(() => { if (!owner) { setPassword(''); setConfirmation(''); clearPreview(); clearFile(); } }, [owner, scope]);
   useLayoutEffect(() => { navigation.setOptions({ gestureEnabled: !busy }); }, [busy, navigation]);
-  const selectMode = (next: 'create' | 'restore') => {
+  const selectMode = (next: BackupMode) => {
     if (busyRef.current || next === mode) return;
     clearPreview(); clearFile(); setMode(next); setPassword(''); setConfirmation(''); setError(''); Keyboard.dismiss();
   };
@@ -78,7 +80,7 @@ export default function TerminalBackupScreen({ walletId, network, onClose }: Pro
     clearPreview(); previewRef.current = unlocked; setPreview(unlocked); setPassword('');
   });
   const restore = () => run(async isCurrent => {
-    const value = previewRef.current; if (!value) return;
+    const value = previewRef.current; if (!value || mode !== 'restore') return;
     try { await restoreTerminalBackup(value, identity, isCurrent); }
     finally { previewRef.current = null; if (mounted.current) setPreview(null); }
     if (isCurrent()) { clearFile(); onClose(); }
@@ -89,8 +91,8 @@ export default function TerminalBackupScreen({ walletId, network, onClose }: Pro
   return <View style={styles.root}>
     <TerminalSheetHeader title="Backup" closeLabel="Close terminal backup" disabled={busy} onClose={() => { if (!busyRef.current) onClose(); }} />
     {!owner ? <Text style={styles.note}>Owner access is required.</Text> : <ScrollView style={styles.scroll} contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 28 }]}>
-      <View style={styles.tabs}>{(['create', 'restore'] as const).map(value => <TouchableOpacity key={value} accessibilityRole="button" accessibilityLabel={value === 'create' ? 'Create backup tab' : 'Restore backup tab'} accessibilityState={{ selected: mode === value, disabled: busy }} disabled={busy} onPress={() => selectMode(value)} style={[styles.tab, mode === value && styles.selected]}><Text style={[styles.tabText, mode === value && styles.selectedText]}>{value === 'create' ? 'Create' : 'Restore'}</Text></TouchableOpacity>)}</View>
-      <Text style={styles.note}>Sales, refunds, items, receipt settings, templates and saved reports. No wallet recovery material is included.</Text>
+      <View style={styles.tabs}>{(['create', 'check', 'restore'] as const).map(value => <TouchableOpacity key={value} accessibilityRole="button" accessibilityLabel={`${modes[value]} backup tab`} accessibilityState={{ selected: mode === value, disabled: busy }} disabled={busy} onPress={() => selectMode(value)} style={[styles.tab, mode === value && styles.selected]}><Text style={[styles.tabText, mode === value && styles.selectedText]}>{modes[value]}</Text></TouchableOpacity>)}</View>
+      <Text style={styles.note}>Your recovery phrase restores your wallet keys. Save this encrypted file separately to recover sales, refunds, items, receipt settings and reports.</Text>
       {mode === 'create' ? <>
         <View style={styles.field}><Text style={styles.label}>Password</Text><StyledInput accessibilityLabel="Backup password" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoCorrect={false} maxLength={1024} editable={!busy} style={styles.input} /></View>
         <View style={styles.field}><Text style={styles.label}>Confirm password</Text><StyledInput accessibilityLabel="Confirm backup password" value={confirmation} onChangeText={setConfirmation} secureTextEntry autoCapitalize="none" autoCorrect={false} maxLength={1024} editable={!busy} style={styles.input} /></View>
@@ -102,12 +104,13 @@ export default function TerminalBackupScreen({ walletId, network, onClose }: Pro
         {preview ? <>
           <View style={styles.summary}><Text style={styles.date}>{new Date(preview.createdAt).toLocaleString()}</Text><Text style={styles.summaryText}>{count(preview.sales, 'sale')} · {count(preview.refunds, 'refund')} · {count(preview.items, 'item')}</Text></View>
           {preview.preferences ? <Text style={styles.summaryText}>Receipt settings · {count(preview.templates, 'template')} · {count(preview.reportPresets, 'saved report')}</Text> : <Text style={styles.note}>Older backup: receipt settings, templates and saved reports are not included and will stay unchanged.</Text>}
+          {mode === 'check' ? <Text accessibilityRole="alert" style={styles.note}>Backup verified for this wallet and network. Your current sales and settings are unchanged.</Text> : <>
           <Text style={styles.note}>Requires an empty history and item catalog{preview.preferences ? ', with no saved receipt settings, templates or reports' : ''}. Refunds from restored sales stay disabled: a backup may omit later refunds.</Text>
-          {action('Restore backup', !preview.preferences && preview.sales + preview.refunds + preview.items === 0, () => { void restore(); })}
+          {action('Restore backup', !preview.preferences && preview.sales + preview.refunds + preview.items === 0, () => { void restore(); })}</>}
         </> : fileName ? <>
-          <View style={styles.field}><Text style={styles.label}>Password</Text><StyledInput accessibilityLabel="Restore backup password" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoCorrect={false} maxLength={1024} editable={!busy} style={styles.input} /></View>
+          <View style={styles.field}><Text style={styles.label}>Password</Text><StyledInput accessibilityLabel={mode === 'check' ? 'Check backup password' : 'Restore backup password'} value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoCorrect={false} maxLength={1024} editable={!busy} style={styles.input} /></View>
           {action('Unlock backup', password.length < 12, () => { void unlock(); })}
-        </> : <Text style={styles.note}>Choose an encrypted Terminal backup for this wallet and network.</Text>}
+        </> : <Text style={styles.note}>{mode === 'check' ? 'Choose your saved file to verify its password and review the records it contains.' : 'Choose an encrypted Terminal backup for this wallet and network.'}</Text>}
       </>}
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
     </ScrollView>}
