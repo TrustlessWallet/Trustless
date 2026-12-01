@@ -72,8 +72,12 @@ export async function deleteWalletMnemonic(id: string): Promise<void> {
     // Finish a migration before removing either copy, so it cannot recreate a deleted wallet secret.
     const task = pending.get(id);
     if (task) await task.catch(() => {});
-    await Keychain.resetGenericPassword({ service: secureService(id) });
-    await Keychain.resetGenericPassword({ service: legacyService(id) });
+    for (const service of [secureService(id), legacyService(id)]) {
+        const removed = await Keychain.resetGenericPassword({ service });
+        if (!removed && await Keychain.getGenericPassword({ service })) {
+            throw new Error('Could not finish removing wallet credentials.');
+        }
+    }
 }
 
 /** BIP39: PBKDF2-HMAC-SHA512, 2048 rounds, 64 bytes, empty passphrase.

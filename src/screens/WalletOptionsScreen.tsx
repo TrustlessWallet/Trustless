@@ -62,7 +62,7 @@ const WalletOptionsScreen = () => {
         if (!wallet) return;
         Alert.alert(
             "Remove Wallet",
-            `Are you sure you want to remove "${wallet.name}"? This action cannot be undone.`,
+            `Remove "${wallet.name}" from this device? This erases its local wallet and Terminal records. To keep sales and items, cancel and export a backup in Terminal Settings first.`,
             [
                 { text: "Cancel", style: "cancel" },
                 {

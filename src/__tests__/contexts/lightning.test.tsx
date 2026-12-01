@@ -656,10 +656,12 @@ it('invalidates pending receive derivation before deleting an active wallet', as
     (dbGetWallets as jest.Mock).mockResolvedValue([{ id: 'b', name: 'b', type: 'standard', nextUtxoCount: 0 }]);
     let removal!: Promise<void>;
     await act(async () => { removal = hook.result.current.removeWallet('a'); });
-    await waitFor(() => expect(dbDeleteWallet).toHaveBeenCalledWith('a'));
+    await waitFor(() => expect(hook.result.current.activeWallet).toBeNull());
+    expect(dbDeleteWallet).not.toHaveBeenCalledWith('a');
     (dbSaveAddress as jest.Mock).mockClear();
     await act(async () => { credentials.resolve({ password: 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about' }); await Promise.all([next, removal]); });
     expect(await next).toBeNull();
+    expect(dbDeleteWallet).toHaveBeenCalledWith('a');
     expect(hook.result.current.activeWallet?.id).toBe('b');
     expect(dbSaveAddress).not.toHaveBeenCalled();
 });

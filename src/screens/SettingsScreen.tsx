@@ -236,7 +236,7 @@ const SettingsScreen = () => {
   const handle_reset = () => {
     Alert.alert(
       "Reset App",
-      "This will erase all wallets and saved addresses. Are you sure?",
+      "This removes wallets and their local Terminal records on the current network. Back up your recovery phrases and export any Terminal data you want to keep before continuing.",
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -244,6 +244,7 @@ const SettingsScreen = () => {
           style: "destructive",
           onPress: async () => {
             try {
+              await resetWallet();
               await AsyncStorage.multiRemove([
                 DEFAULT_SCREEN_KEY,
                 DEFAULT_WALLET_MODE_KEY,
@@ -263,9 +264,7 @@ const SettingsScreen = () => {
               set_default_wallet_mode('On-chain');
               resetActiveConnection();
 
-              await resetWallet();
-
-              Alert.alert("App Reset", "All data has been deleted.");
+              Alert.alert("App Reset", "Wallets on this network have been removed.");
             } catch (error) {
               Alert.alert("Error", "Could not complete the reset process.");
             }
