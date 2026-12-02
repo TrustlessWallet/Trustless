@@ -396,3 +396,20 @@ it('does not label Reports as an upgrade for an active subscriber', async () => 
   fireEvent.press(view.getByLabelText('Open reports'));
   expect(open).toHaveBeenCalledTimes(1);
 });
+
+it('offers backup once on the owner Sales list even when the paid sale was yesterday', async () => {
+  const yesterday = now - 86_400_000;
+  const sale = { ...request('previous'), createdAt: yesterday, expiresAt: yesterday + 60_000 };
+  await recordTerminalSale(sale);
+  await updateTerminalSalePayment(sale, { status: 'received' }, yesterday);
+  const props = { walletId: 'wallet-a', network: 'mainnet' as const, onClose: jest.fn(), onOpenBackup: jest.fn() };
+  const view = render(<TerminalSalesScreen {...props} visible={false} />);
+  expect(view.queryByText('Keep a copy of your sales')).toBeNull();
+  view.rerender(<TerminalSalesScreen {...props} visible />);
+  await waitFor(() => expect(view.getByText('Keep a copy of your sales')).toBeTruthy());
+  expect(props.onOpenBackup).not.toHaveBeenCalled();
+  view.unmount();
+  const next = render(<TerminalSalesScreen {...props} />);
+  await waitFor(() => expect(next.getByText('No sales today')).toBeTruthy());
+  expect(next.queryByText('Keep a copy of your sales')).toBeNull();
+});

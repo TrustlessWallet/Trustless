@@ -336,15 +336,23 @@ export default function TerminalSalesScreen({ walletId, network, onClose, visibl
   const paidCount = summary?.receivedCount ?? 0;
   const reminderKey = `@terminalBackupPrompt:${scope}`;
   const [backupPrompt, setBackupPrompt] = useState('');
+  const backupEligible = visible && headerEnabled && reportOwner && !!onOpenBackup && !detailSale && !selected && !showSearchResults && !proGate.isOpen;
   useEffect(() => {
     let current = true;
-    if (visible && reportOwner && onOpenBackup && paidCount > 0) {
-      void AsyncStorage.getItem(reminderKey).then(value => {
-        if (current) setBackupPrompt(value ? '' : reminderKey);
-      }).catch(() => {});
+    setBackupPrompt('');
+    if (backupEligible) {
+      void (async () => {
+        if (await AsyncStorage.getItem(reminderKey) || !current) return;
+        const paid = await listTerminalSalesPage(walletId, network, { range: null, filter: { status: 'received' }, limit: 1 });
+        if (current && paid.items.length) setBackupPrompt(reminderKey);
+      })().catch(() => {});
     }
     return () => { current = false; };
-  }, [visible, reportOwner, reminderKey, paidCount, !!onOpenBackup]);
+  }, [backupEligible, reminderKey, walletId, network]);
+  const showBackupPrompt = backupEligible && backupPrompt === reminderKey && !!summary;
+  useEffect(() => {
+    if (showBackupPrompt) void AsyncStorage.setItem(reminderKey, 'shown').catch(() => {});
+  }, [showBackupPrompt, reminderKey]);
   const totals = useMemo(() => totalsFor(summary), [summary]);
   const detailKey = selected?.scope === scope ? `${scope}:${selected.id}` : '';
   const detail = detailState.key === detailKey ? detailState.sale ?? undefined : undefined;
@@ -497,15 +505,6 @@ export default function TerminalSalesScreen({ walletId, network, onClose, visibl
       }} onDraftChange={draft => setCustomEditor({ scope, draft })} onApply={applyCustomRange} onCancel={() => setCustomEditor(null)} /> : null}
     {!detail ? <>
       {!showSearchResults ? <>
-      {reportOwner && visible && paidCount > 0 && onOpenBackup && backupPrompt === reminderKey ? <View style={styles.summary}>
-        <Text style={styles.emptyTitle}>Keep a copy of your sales</Text>
-        <Text style={styles.emptyBody}>Your recovery phrase restores wallet keys. An encrypted Terminal backup restores your sales and catalog.</Text>
-        <TouchableOpacity accessibilityRole="button" onPress={onOpenBackup}><Text style={styles.emptyTitle}>Open backup</Text></TouchableOpacity>
-        <TouchableOpacity accessibilityRole="button" onPress={() => {
-          setBackupPrompt('');
-          void AsyncStorage.setItem(reminderKey, 'dismissed').catch(() => {});
-        }}><Text style={styles.emptyBody}>Dismiss reminder</Text></TouchableOpacity>
-      </View> : null}
       {periodError ? <Text accessibilityRole="alert" style={styles.exportError}>Couldn’t open that period. Try again.</Text> : null}
       {exportError ? <Text style={styles.exportError}>{exportError}</Text> : null}
       <View style={styles.summary} accessibilityLabel={summarySkeleton ? loading ? 'Loading sales summary' : 'Sales summary unavailable' : 'Sales summary'}>
@@ -518,6 +517,15 @@ export default function TerminalSalesScreen({ walletId, network, onClose, visibl
           : refundedSats !== null ? <View style={styles.refundedRow}><Text style={styles.totalLabel}>REFUNDED</Text><Text style={styles.totalAmount}>{formatBigSats(refundedSats)}</Text></View> : null}
         {period !== 'all' ? <Text style={styles.summaryNote}>By local verification date</Text> : null}
       </View>
+      {showBackupPrompt ? <View style={styles.summary}>
+        <Text style={styles.emptyTitle}>Keep a copy of your sales</Text>
+        <Text style={styles.emptyBody}>Your recovery phrase restores wallet keys. An encrypted Terminal backup restores your sales and catalog.</Text>
+        <TouchableOpacity accessibilityRole="button" onPress={onOpenBackup}><Text style={styles.emptyTitle}>Open backup</Text></TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" onPress={() => {
+          setBackupPrompt('');
+          void AsyncStorage.setItem(reminderKey, 'dismissed').catch(() => {});
+        }}><Text style={styles.emptyBody}>Dismiss reminder</Text></TouchableOpacity>
+      </View> : null}
       {onOpenReports && reportOwner ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Open reports" disabled={!visible || !headerEnabled} onPress={() => { const selection = { period, ...(customRange ? { customRange: { ...customRange } } : {}), day: now }; proGate.requirePro(() => onOpenReports(selection)); }} style={styles.reportsRow}>
         <Feather name="bar-chart-2" size={18} color={theme.colors.primary} /><Text style={styles.reportsText}>Reports</Text>{pro.status === 'free' ? <TerminalProBadge /> : null}<Feather name="chevron-right" size={18} color={theme.colors.muted} />
       </TouchableOpacity> : null}
