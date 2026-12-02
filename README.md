@@ -15,18 +15,18 @@ Hi! Trustless is a fully open-source, non-custodial (only you have access to you
 * **Bitcoin wallet:** Import or create new wallets, send and receive Bitcoin. Trustless also supports pubkey imports for watch-only wallets and PSBT sigining.
 
   <img width="250" alt="Bitcoin wallet showing the on-chain balance" src="./assets/Wallet-onboarding.png" />
-  <img width="250" alt="Bitcoin wallet in dark mode" src="./docs/images/wallet-dark.png" />
+  <img width="250" alt="Bitcoin wallet in dark mode" src="./.github/images/wallet-dark.png" />
 
 
-* **Lightning:** Switch between on-chain and lightning wallet with one button. You can top-up and withdraw from your Lightning balance at anytime. Lightning is powered by [Breez SDK](https://breez.technology/) that never has access to your seed phrase. Normal payments and withdrawals require service availability.
+* **Lightning:** Switch between on-chain and lightning wallet with one button. You can top-up and withdraw from your Lightning balance at anytime. Lightning is powered by [Breez SDK](https://breez.technology/) that never has access to your seed phrase. Normal payments and withdrawals require service availability. See the [unilateral exit and recovery guide](RECOVERY.md) for recovery requirements.
 
   <img width="250" alt="Lightning wallet showing the balance in sats" src="./assets/Lightning-onboarding.png" />
-  <img width="250" alt="Lightning wallet in dark mode" src="./docs/images/lightning-dark.png" />
+  <img width="250" alt="Lightning wallet in dark mode" src="./.github/images/lightning-dark.png" />
 
 * **Terminal:** Accept Lightning payments, build orders from your item catalog, and track sales from your phone.
 
   <img width="250" alt="Terminal checkout with a keypad and Generate invoice button" src="./assets/Terminal-onboarding.png" />
-  <img width="250" alt="Terminal checkout in dark mode" src="./docs/images/terminal-dark.png" />
+  <img width="250" alt="Terminal checkout in dark mode" src="./.github/images/terminal-dark.png" />
 
 * **BTC Map:** Find local and global shops that accept Bitcoin and Lightning payments directly within the app. All thanks to our friends from [BTC Map.](https://github.com/teambtcmap)
 
@@ -113,7 +113,7 @@ EXPO_PUBLIC_REVENUECAT_IOS_API_KEY=appl_your_public_sdk_key
 EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY=goog_your_public_sdk_key
 ```
 
-Use a separate RevenueCat project for forks. Never put Apple `.p8` keys or RevenueCat secret keys in the app. Development can explicitly use `EXPO_PUBLIC_REVENUECAT_TEST_API_KEY`; release builds reject Test Store keys. See [Terminal Pro setup](docs/terminal-pro.md) for products, testing and release requirements. The pinned purchases SDK is a native dependency, so its first installation requires building a new binary. The public iOS billing identifier is committed for reproducible builds; Apple private keys and RevenueCat secret keys are never included. Free Terminal tools remain usable without a configured billing service.
+Use a separate RevenueCat project for forks. Never put Apple `.p8` keys or RevenueCat secret keys in the app. Development can explicitly use `EXPO_PUBLIC_REVENUECAT_TEST_API_KEY`; release builds reject Test Store keys. Configure the `terminal_pro` offering with monthly and annual packages for your store products. The pinned purchases SDK is a native dependency, so its first installation requires building a new binary. The public iOS billing identifier is committed for reproducible builds; Apple private keys and RevenueCat secret keys are never included. Free Terminal tools remain usable without a configured billing service.
 
 ## Reproducible build instructions
 
