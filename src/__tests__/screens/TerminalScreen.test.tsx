@@ -1135,7 +1135,7 @@ it('retries a disconnected checkout without dropping the amount or creating an i
   expect(view.getByTestId('terminal-request').props.accessibilityState.disabled).toBe(false);
 });
 
-it('presents invoice amount errors in a dismissible sheet and keeps the entered sats', async () => {
+it('presents invoice amount errors in a dismissible pill and keeps the entered sats', async () => {
   createTerminalInvoice.mockRejectedValueOnce({ tag: 'SparkError', message: 'SdkError.SparkError', inner: ['amount exceeds maximum allowed'] });
   const view = render(<NavigationContainer><TerminalScreen /></NavigationContainer>);
   await waitFor(() => expect(view.getByText('Generate invoice')).toBeTruthy());

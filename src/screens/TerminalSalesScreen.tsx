@@ -2,11 +2,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { TerminalSearchInput } from '../components/TerminalSearchInput';
 import type { TerminalSalesFilter } from '../services/terminalSales';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Keyboard, ScrollView, RefreshControl, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, FlatList, Keyboard, ScrollView, RefreshControl, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import TerminalSheetHeader, { TerminalSheetInteractionContext } from './TerminalSheetHeader';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTerminalNotice } from '../components/TerminalNotice';
 import { WalletQRCode, walletQRCardStyle } from '../components/WalletQRCode';
 import GlassIconButton from '../components/GlassIconButton';
 import { Text } from '../components/StyledText';
@@ -28,7 +29,7 @@ import { useTerminalPro } from '../contexts/TerminalProContext';
 import { useWalletMode } from '../contexts/WalletModeContext';
 import type { TerminalReportSelection } from './TerminalReportsScreen';
 
-type Props = { onNotice?: (title: string, message: string) => void; onOpenBackup?: () => void; walletId: string; network: TerminalNetwork; onClose: () => void; visible?: boolean; onOpenReports?: (selection: TerminalReportSelection) => void; onOpenSale?: (sale: TerminalSale) => void; detailSale?: TerminalSale };
+type Props = { onOpenBackup?: () => void; walletId: string; network: TerminalNetwork; onClose: () => void; visible?: boolean; onOpenReports?: (selection: TerminalReportSelection) => void; onOpenSale?: (sale: TerminalSale) => void; detailSale?: TerminalSale };
 type Cursor = { at: number; id: string };
 type SalesSummary = Awaited<ReturnType<typeof getTerminalSalesSummary>>;
 type LoadState = {
@@ -91,7 +92,7 @@ function statusFor(sale: TerminalSale, now: number): { label: string; tone: 'pai
   }
 }
 
-export default function TerminalSalesScreen({ walletId, network, onClose, visible = true, onOpenBackup, onOpenReports, onOpenSale, detailSale, onNotice = Alert.alert }: Props) {
+export default function TerminalSalesScreen({ walletId, network, onClose, visible = true, onOpenBackup, onOpenReports, onOpenSale, detailSale }: Props) {
   const { theme, isDark } = useTheme();
   const focused = useIsFocused();
   const headerEnabled = useContext(TerminalSheetInteractionContext) && focused;
@@ -353,6 +354,7 @@ export default function TerminalSalesScreen({ walletId, network, onClose, visibl
   }, [showBackupPrompt, reminderKey]);
   const totals = useMemo(() => totalsFor(summary), [summary]);
   const detailKey = selected?.scope === scope ? `${scope}:${selected.id}` : '';
+  const notice = useTerminalNotice(detailKey || loadIdentity, visible && focused);
   const detail = detailState.key === detailKey ? detailState.sale ?? undefined : undefined;
   const canShowQr = !!detail && !detail.restored && detail.status === 'unknown' && detail.request.expiresAt > now && activeWallet?.id === walletId && visible && focused;
   const showingQr = canShowQr && qrKey === detailKey;
@@ -376,7 +378,7 @@ export default function TerminalSalesScreen({ walletId, network, onClose, visibl
   const close = () => { ++checkEpoch.current; checkBusy.current = false; onClose(); };
   const checkPayment = async (openQr = false, background = false) => {
     if (!detail || checkBusy.current) return;
-    if (!isLightningInitialized || activeWallet?.id !== walletId) { onNotice('Check payment', 'Open this wallet and connect to Lightning to check payment.'); return; }
+    if (!isLightningInitialized || activeWallet?.id !== walletId) { notice.show('Open this wallet and connect to Lightning to check payment.'); return; }
     checkBusy.current = true;
     if (!background) setChecking(true);
     const epoch = checkEpoch.current;
@@ -398,9 +400,9 @@ export default function TerminalSalesScreen({ walletId, network, onClose, visibl
         setQrKey(capturedSelection);
         return;
       }
-      if (!background && updated.status === 'unknown') onNotice('Check payment', 'No matching payment found yet. You can check again later.');
+      if (!background && updated.status === 'unknown') notice.show('No matching payment found yet. You can check again later.');
     } catch {
-      if (stillCurrent() && !background) onNotice('Check payment', 'Couldn’t verify this payment. Please try again.');
+      if (stillCurrent() && !background) notice.show('Couldn’t verify this payment. Please try again.');
     } finally {
       if (stillCurrent()) { checkBusy.current = false; if (!background) setChecking(false); }
     }
@@ -421,7 +423,7 @@ export default function TerminalSalesScreen({ walletId, network, onClose, visibl
     const isCurrent = () => mounted.current && visibleRef.current && capturedScope === currentScope.current && capturedSelection === selectedKey.current && epoch === checkEpoch.current;
     receiptBusy.current = epoch; setSharingReceipt(true);
     try { await (format === 'pdf' ? shareTerminalPdfReceipt : shareTerminalReceipt)(detail, refunds, isCurrent); }
-    catch { if (isCurrent()) onNotice('Share receipt', format === 'pdf' ? 'Couldn’t create the PDF. Try again or share the text receipt.' : 'Couldn’t share the receipt. Please try again.'); }
+    catch { if (isCurrent()) notice.show(format === 'pdf' ? 'Couldn’t create the PDF. Try again or share the text receipt.' : 'Couldn’t share the receipt. Please try again.'); }
     finally {
       if (receiptBusy.current === epoch) receiptBusy.current = null;
       if (isCurrent()) setSharingReceipt(false);
@@ -441,7 +443,7 @@ export default function TerminalSalesScreen({ walletId, network, onClose, visibl
 
     try { await exportTerminalSalesCsv({ walletId, network, period: capturedPeriod, day: capturedDay, customRange: capturedCustomRange, isCurrent }); }
     catch (failure) {
-      if (isCurrent()) onNotice('Export sales', failure instanceof Error && failure.message === 'Sharing unavailable on this device.'
+      if (isCurrent()) notice.show(failure instanceof Error && failure.message === 'Sharing unavailable on this device.'
         ? failure.message : 'Couldn’t export sales. Try again.');
     } finally {
       if (exportRevision.current.value === capturedRevision) {
@@ -495,7 +497,7 @@ export default function TerminalSalesScreen({ walletId, network, onClose, visibl
       if (periodCache.current.size > 6) periodCache.current.delete(periodCache.current.keys().next().value!);
       commit(loaded);
     }).catch(() => {
-      if (mounted.current && generation === pendingPeriodGeneration.current && scope === currentScope.current) { setPendingPeriod(null); onNotice('Sales period', 'Couldn’t open that period. Try again.'); }
+      if (mounted.current && generation === pendingPeriodGeneration.current && scope === currentScope.current) { setPendingPeriod(null); notice.show('Couldn’t open that period. Try again.'); }
     });
   };
 
@@ -640,6 +642,7 @@ export default function TerminalSalesScreen({ walletId, network, onClose, visibl
           : null}
       showsVerticalScrollIndicator={false}
     />}
+    {notice.pill}
   </View>{proGate.proSheet}</>;
 }
 
