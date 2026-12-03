@@ -1134,3 +1134,16 @@ it('retries a disconnected checkout without dropping the amount or creating an i
   expect(view.getByText('Generate invoice')).toBeTruthy();
   expect(view.getByTestId('terminal-request').props.accessibilityState.disabled).toBe(false);
 });
+
+it('presents invoice amount errors in a dismissible sheet and keeps the entered sats', async () => {
+  createTerminalInvoice.mockRejectedValueOnce({ tag: 'SparkError', message: 'SdkError.SparkError', inner: ['amount exceeds maximum allowed'] });
+  const view = render(<NavigationContainer><TerminalScreen /></NavigationContainer>);
+  await waitFor(() => expect(view.getByText('Generate invoice')).toBeTruthy());
+  fireEvent.press(view.getByText('9'));
+  fireEvent.press(view.getByTestId('terminal-request'));
+  await waitFor(() => expect(view.getByText('This amount is too large for a Lightning invoice. Enter a smaller amount.')).toBeTruthy());
+  fireEvent.press(view.getByLabelText('Dismiss message'));
+  await waitFor(() => expect(view.getByTestId('terminal-request').props.accessibilityState.disabled).toBe(false));
+  expect(createTerminalInvoice).toHaveBeenCalledWith(9);
+  expect(await listTerminalSales('wallet-a', 'mainnet')).toHaveLength(0);
+});

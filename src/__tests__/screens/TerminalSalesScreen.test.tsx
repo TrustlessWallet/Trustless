@@ -1,3 +1,4 @@
+import { Alert } from 'react-native';
 const mockPro = { status: 'pro', pending: false, plans: [], busy: false, loadingPlans: false, error: null, loadPlans: jest.fn(), refresh: jest.fn().mockResolvedValue(undefined), purchase: jest.fn(), restore: jest.fn(), manage: jest.fn() };
 jest.mock('../../contexts/TerminalProContext', () => ({ useTerminalPro: () => mockPro }));
 jest.mock('../../contexts/WalletModeContext', () => ({ useWalletMode: () => ({ cashierState: 'off' }) }));
@@ -75,6 +76,7 @@ it('exports the selected period once per share and keeps the action off sale det
 });
 
 it('stops a pending export after leaving the list and shows genuine share errors only in the current view', async () => {
+  const notice = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   let finishShare!: (value: boolean) => void;
   (exportTerminalSalesCsv as jest.Mock).mockImplementationOnce(() => new Promise(resolve => { finishShare = resolve; }));
   const view = render(<TerminalSalesScreen walletId="wallet-a" network="mainnet" onClose={jest.fn()} />);
@@ -90,7 +92,7 @@ it('stops a pending export after leaving the list and shows genuine share errors
   await act(async () => { fireEvent.press(view.getByLabelText('Today sales')); });
   (exportTerminalSalesCsv as jest.Mock).mockRejectedValueOnce(new Error('Share failed'));
   await act(async () => { fireEvent.press(view.getByLabelText(/^Export (today’s|all) activity$/)); });
-  await waitFor(() => expect(view.getByText('Couldn’t export sales. Try again.')).toBeTruthy());
+  await waitFor(() => expect(notice).toHaveBeenCalledWith('Export sales', 'Couldn’t export sales. Try again.'));
   view.rerender(<TerminalSalesScreen walletId="wallet-a" network="mainnet" onClose={jest.fn()} visible={false} />);
   expect(options.isCurrent()).toBe(false);
 });
@@ -319,6 +321,7 @@ it('blocks both receipt formats during sharing and invalidates the request when 
 });
 
  it('opens PDF sharing by default and keeps text sharing available after a PDF error', async () => {
+  const notice = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   const sale = request('pdf');
   await recordTerminalSale(sale);
   await updateTerminalSalePayment(sale, { status: 'received', paymentId: 'paid' });
@@ -330,7 +333,7 @@ it('blocks both receipt formats during sharing and invalidates the request when 
   await waitFor(() => expect(view.getByLabelText('Share PDF receipt')).toBeTruthy());
   await act(async () => fireEvent.press(view.getByLabelText('Share PDF receipt')));
   expect(pdfShare).toHaveBeenCalledTimes(1);
-  expect(view.getByText('Couldn’t create the PDF. Try again or share the text receipt.')).toBeTruthy();
+  expect(notice).toHaveBeenCalledWith('Share receipt', 'Couldn’t create the PDF. Try again or share the text receipt.');
   await act(async () => fireEvent.press(view.getByLabelText('Share text receipt')));
   expect(textShare).toHaveBeenCalledTimes(1);
 });
@@ -427,14 +430,15 @@ it('reopens the original QR and hides it when payment is pending', async () => {
   expect(view.queryByText('Show QR')).toBeNull();
 });
 
-it('keeps an expired invoice out of the QR viewer and lets the cashier dismiss check feedback', async () => {
+it('keeps an expired invoice out of the QR viewer and reports a payment check separately from its actions', async () => {
+  const notice = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   const saved = await recordTerminalSale({ ...request('expired'), createdAt: now - 120000, expiresAt: now - 60000 });
   validateTerminalInvoice.mockResolvedValue(saved.request.expiresAt);
   verifyTerminalInvoice.mockResolvedValue({ status: 'unknown' });
   const view = render(<TerminalSalesScreen walletId="wallet-a" network="mainnet" detailSale={saved} onClose={jest.fn()} />);
   expect(view.queryByText('Show QR')).toBeNull();
   await act(async () => { fireEvent.press(view.getByLabelText('Check payment')); });
-  fireEvent.press(view.getByLabelText('Dismiss message'));
+  expect(notice).toHaveBeenCalledWith('Check payment', 'No matching payment found yet. You can check again later.');
   expect(view.queryByText(/No matching payment/)).toBeNull();
   expect(view.getByLabelText('Check payment')).toBeTruthy();
 });
