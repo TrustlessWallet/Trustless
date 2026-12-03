@@ -436,7 +436,7 @@ it('keeps an expired invoice out of the QR viewer and reports a payment check se
   await act(async () => { fireEvent.press(view.getByLabelText('Check payment')); });
   expect(view.getByText('No matching payment found yet. You can check again later.')).toBeTruthy();
   fireEvent.press(view.getByLabelText('Dismiss message'));
-  expect(view.queryByText(/No matching payment/)).toBeNull();
+  await waitFor(() => expect(view.queryByText(/No matching payment/)).toBeNull());
   expect(view.getByLabelText('Check payment')).toBeTruthy();
 });
 

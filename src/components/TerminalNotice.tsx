@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, PanResponder, Pressable, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, PanResponder, Pressable, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from './StyledText';
@@ -17,41 +17,55 @@ export function useTerminalNotice(scope: string, visible: boolean) {
 
 function TerminalNotice({ message, dismiss }: { message: string; dismiss: () => void }) {
   const { theme } = useTheme();
-  const { bottom } = useSafeAreaInsets();
-  const offset = useRef(new Animated.Value(0)).current;
+  const { bottom, left, right } = useSafeAreaInsets();
+  const offset = useRef(new Animated.Value(36)).current;
+  const opacity = useRef(new Animated.Value(0)).current;
+  const closing = useRef(false);
+  const close = useCallback(() => {
+    if (closing.current) return;
+    closing.current = true;
+    Animated.parallel([
+      Animated.timing(offset, { toValue: 48, duration: 180, easing: Easing.in(Easing.quad), useNativeDriver: true }),
+      Animated.timing(opacity, { toValue: 0, duration: 180, useNativeDriver: true }),
+    ]).start(({ finished }) => { if (finished) dismiss(); });
+  }, [dismiss, offset, opacity]);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const scheduleDismiss = useCallback(() => {
     clearTimeout(timer.current);
-    timer.current = setTimeout(dismiss, 6500);
-  }, [dismiss]);
+    timer.current = setTimeout(close, 6500);
+  }, [close]);
   useEffect(() => {
     AccessibilityInfo.announceForAccessibility(message);
+    Animated.parallel([
+      Animated.timing(offset, { toValue: 0, duration: 300, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+      Animated.timing(opacity, { toValue: 1, duration: 220, useNativeDriver: true }),
+    ]).start();
     scheduleDismiss();
-    return () => { clearTimeout(timer.current); offset.stopAnimation(); };
-  }, [message, scheduleDismiss, offset]);
+    return () => { clearTimeout(timer.current); offset.stopAnimation(); opacity.stopAnimation(); };
+  }, [message, scheduleDismiss, offset, opacity]);
   const pan = useMemo(() => {
     const reset = () => {
       scheduleDismiss();
       Animated.spring(offset, { toValue: 0, useNativeDriver: true, overshootClamping: true }).start();
     };
     return PanResponder.create({
-      onMoveShouldSetPanResponder: (_, { dy, dx }) => dy > 5 && dy > Math.abs(dx),
+      onMoveShouldSetPanResponder: (_, { dy, dx }) => !closing.current && dy > 5 && dy > Math.abs(dx),
       onPanResponderGrant: () => { clearTimeout(timer.current); offset.stopAnimation(); },
       onPanResponderMove: (_, { dy }) => offset.setValue(Math.max(0, dy)),
       onPanResponderRelease: (_, { dy, vy }) => {
         if (dy > 32 || (dy > 8 && vy > 0.6)) {
-          Animated.timing(offset, { toValue: 180, duration: 150, useNativeDriver: true }).start(({ finished }) => { if (finished) dismiss(); });
+          close();
         } else reset();
       },
       onPanResponderTerminate: reset,
     });
-  }, [dismiss, offset, scheduleDismiss]);
+  }, [close, offset, scheduleDismiss]);
 
-  return <View pointerEvents="box-none" style={[styles.anchor, { bottom: Math.max(bottom, 12) + 8 }]}>
+  return <View pointerEvents="box-none" style={[styles.anchor, { bottom: Math.max(bottom, 12) + 8, paddingLeft: left + 24, paddingRight: right + 24 }]}>
     <Animated.View {...pan.panHandlers} style={[styles.pill, { backgroundColor: theme.colors.background,
-      borderColor: theme.colors.primary, transform: [{ translateY: offset }] }]}>
+      borderColor: theme.colors.primary, opacity, transform: [{ translateY: offset }] }]}>
       <Text style={[styles.message, { color: theme.colors.primary }]}>{message}</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="Dismiss message" onPress={dismiss} style={styles.close}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Dismiss message" onPress={close} style={styles.close}>
         <Feather name="x" size={16} color={theme.colors.muted} />
       </Pressable>
     </Animated.View>
@@ -59,10 +73,10 @@ function TerminalNotice({ message, dismiss }: { message: string; dismiss: () => 
 }
 
 const styles = StyleSheet.create({
-  anchor: { position: 'absolute', left: 18, right: 18, alignItems: 'center' },
-  pill: { maxWidth: 430, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth, paddingLeft: 24,
-    paddingRight: 6, paddingVertical: 5, flexDirection: 'row', alignItems: 'center',
+  anchor: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  pill: { width: '100%', maxWidth: 400, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth, paddingLeft: 24,
+    paddingRight: 12, paddingVertical: 10, flexDirection: 'row', alignItems: 'center',
     shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 4 },
-  message: { flexShrink: 1, fontFamily: 'SpaceMono-Regular', fontSize: 13, lineHeight: 19 },
+  message: { flex: 1, fontFamily: 'SpaceMono-Regular', fontSize: 13, lineHeight: 19 },
   close: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
 });
