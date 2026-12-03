@@ -74,7 +74,7 @@ function TerminalNotice({ message, dismiss }: { message: string; dismiss: () => 
 
 const styles = StyleSheet.create({
   anchor: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
-  pill: { width: '100%', maxWidth: 400, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth, paddingLeft: 24,
+  pill: { width: '100%', maxWidth: 400, borderRadius: 999, borderWidth: 1, paddingLeft: 24,
     paddingRight: 12, paddingVertical: 10, flexDirection: 'row', alignItems: 'center',
     shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 4 },
   message: { flex: 1, fontFamily: 'SpaceMono-Regular', fontSize: 13, lineHeight: 19 },
