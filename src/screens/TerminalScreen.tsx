@@ -5,7 +5,7 @@ import { Feather } from '@expo/vector-icons';
 import { SymbolView } from 'expo-symbols';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { createNativeStackNavigator, NativeStackNavigationProp } from '@react-navigation/native-stack';
-import TerminalNotice from '../components/TerminalNotice';
+import { useTerminalNotice } from '../components/TerminalNotice';
 import { terminalInvoiceErrorMessage } from '../services/terminalInvoiceError';
 import AnimatedSuccess from '../components/AnimatedSuccess';
 import QRCode from 'react-native-qrcode-svg';
@@ -43,7 +43,7 @@ const FIAT_UNITS: FiatCurrency[] = ['USD', 'EUR', 'CHF'];
 const isFiat = (unit: TerminalUnit): unit is FiatCurrency => FIAT_UNITS.includes(unit as FiatCurrency);
 export const isTerminalPollDue = (lastAttempt: number, intervalMs: number, now = Date.now()) => now < lastAttempt || now - lastAttempt >= intervalMs;
 
-type TerminalStackParams = { Notice: { title: string; message: string }; Checkout: undefined; Settings: undefined; ReceiptSettings: undefined; Backup: undefined; Sales: undefined; SaleDetails: { walletId: string; network: ReturnType<typeof terminalNetwork>; sale: TerminalSale }; Reports: { walletId: string; network: ReturnType<typeof terminalNetwork>; selection: TerminalReportSelection }; Items: undefined; QuickItems: undefined; ItemEditor: { item?: TerminalItem } | undefined; Invoice: undefined };
+type TerminalStackParams = { Checkout: undefined; Settings: undefined; ReceiptSettings: undefined; Backup: undefined; Sales: undefined; SaleDetails: { walletId: string; network: ReturnType<typeof terminalNetwork>; sale: TerminalSale }; Reports: { walletId: string; network: ReturnType<typeof terminalNetwork>; selection: TerminalReportSelection }; Items: undefined; QuickItems: undefined; ItemEditor: { item?: TerminalItem } | undefined; Invoice: undefined };
 const TerminalStack = createNativeStackNavigator<TerminalStackParams>();
 type CheckoutNavigation = NativeStackNavigationProp<TerminalStackParams, 'Checkout'>;
 type InvoiceNavigation = NativeStackNavigationProp<TerminalStackParams, 'Invoice'>;
@@ -112,8 +112,7 @@ function CheckoutVisibility({ onChange, children }: { onChange: (focused: boolea
 
 function SalesRoute({ walletId, network, rootVisible, onClose, onOpenBackup, onOpenReports, onOpenSale, sale }: { walletId: string; network: ReturnType<typeof terminalNetwork>; rootVisible: boolean; onClose: () => void; onOpenBackup?: () => void; onOpenReports?: (selection: TerminalReportSelection) => void; onOpenSale?: (sale: TerminalSale) => void; sale?: TerminalSale }) {
   const focused = useIsFocused();
-  const navigation = useNavigation<NativeStackNavigationProp<TerminalStackParams>>();
-  return <TerminalSalesScreen onNotice={(title, message) => navigation.navigate('Notice', { title, message })} walletId={walletId} network={network} visible={rootVisible && focused} onOpenBackup={onOpenBackup} onClose={onClose} onOpenReports={onOpenReports} onOpenSale={onOpenSale} detailSale={sale} />;
+  return <TerminalSalesScreen walletId={walletId} network={network} visible={rootVisible && focused} onOpenBackup={onOpenBackup} onClose={onClose} onOpenReports={onOpenReports} onOpenSale={onOpenSale} detailSale={sale} />;
 }
 
 function ReportsRoute({ walletId, network, rootVisible, selection, settingsUnit, onClose }: { walletId: string; network: ReturnType<typeof terminalNetwork>; rootVisible: boolean; selection: TerminalReportSelection; settingsUnit: TerminalUnit | null | undefined; onClose: () => void }) {
@@ -208,6 +207,7 @@ export default function TerminalScreen({ visible = true, onExit }: { visible?: b
   const knownPaymentId = useRef<string | undefined>(undefined);
   const network = terminalNetwork(NETWORK_NAME);
   const scope = `${network}:${activeWallet?.id || ''}`;
+  const checkoutNotice = useTerminalNotice(scope, active && checkoutFocused);
   const proFallback = useTerminalProGate({
     allowed: visible && terminalFocused && checkoutFocused && !transitioning && cashierState === 'off' && !!activeWallet && activeWallet.type !== 'watch-only',
     scope,
@@ -473,7 +473,7 @@ export default function TerminalScreen({ visible = true, onExit }: { visible?: b
       if (mounted.current && captured === generation.current) {
         setStage('creationFailed');
         const message = (e as Error)?.message || 'Couldn’t generate this invoice. Try again.';
-        if (checkoutNavigation.current && activeRef.current) checkoutNavigation.current.navigate('Notice', { title: 'Generate invoice', message });
+        if (activeRef.current) checkoutNotice.show(message);
         else setError(message);
       }
     } finally { if (captured === generation.current) busy.current = false; }
@@ -764,6 +764,7 @@ export default function TerminalScreen({ visible = true, onExit }: { visible?: b
         {endingRequest || stage === 'creating' || retryingLightning ? <ActivityIndicator accessibilityLabel={retryingLightning ? 'Reconnecting to Lightning' : endingRequest ? 'Closing invoice' : 'Generating invoice'} color={theme.colors.bitcoin} /> : <Text style={styles.primaryActionText}>{hasRequest ? 'Resume invoice' : hydrationFailed ? 'Retry loading' : retryEntry ? 'Retry Lightning' : 'Generate invoice'}</Text>}
       </TouchableOpacity>
     </View>}
+    {checkoutNotice.pill}
   </View>;
 
   const sheetOptions = Platform.OS === 'android' ? { presentation: 'formSheet' as const, sheetAllowedDetents: [0.95], sheetCornerRadius: 24, sheetGrabberVisible: true, animation: 'slide_from_bottom' as const } : { presentation: 'modal' as const, animation: 'slide_from_bottom' as const };
@@ -800,9 +801,6 @@ export default function TerminalScreen({ visible = true, onExit }: { visible?: b
     </TerminalStack.Screen>
     <TerminalStack.Screen name="Items" options={sheetOptions}>
       {({ navigation }) => activeWallet ? <TerminalItemsScreen walletId={activeWallet.id} network={network} preferredUnit={unit} onEdit={item => navigation.navigate('ItemEditor', { item })} onClose={() => navigation.goBack()} /> : null}
-    </TerminalStack.Screen>
-    <TerminalStack.Screen name="Notice" options={{ ...quickItemsSheetOptions, sheetAllowedDetents: [0.32, 0.55], sheetGrabberVisible: true }}>
-      {({ navigation, route }) => <TerminalNotice {...route.params} dismiss={() => navigation.goBack()} />}
     </TerminalStack.Screen>
     <TerminalStack.Screen name="QuickItems" options={quickItemsSheetOptions}>
       {({ navigation }) => <TerminalQuickItemsScreen error={basketError} catalog={catalog ?? []} catalogPending={catalog === null} onRetry={catalogError ? () => reloadCatalog(v => v + 1) : undefined}

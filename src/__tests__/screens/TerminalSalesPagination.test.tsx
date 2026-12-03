@@ -1,4 +1,3 @@
-import { Alert } from 'react-native';
 jest.mock('../../contexts/WalletModeContext', () => ({ useWalletMode: () => ({ cashierState: 'off' }) }));
 import React from 'react';
 import { FlatList, RefreshControl } from 'react-native';
@@ -217,13 +216,12 @@ it('does not restore a stale cached period after a sale notification cancels its
 });
 
 it('keeps the current Sales period and totals when the next period fails to load', async () => {
-  const notice = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   (listTerminalSalesPage as jest.Mock).mockResolvedValue({ items: [], nextCursor: null });
   (getTerminalSalesSummary as jest.Mock).mockResolvedValueOnce(summary(2, 2, 200n)).mockRejectedValueOnce(new Error('failed'));
   const view = render(<TerminalSalesScreen walletId="wallet-a" network="mainnet" onClose={jest.fn()} />);
   await waitFor(() => expect(view.getByText('200 sats')).toBeTruthy());
   fireEvent.press(view.getByLabelText('Last 7 days sales'));
-  await waitFor(() => expect(notice).toHaveBeenCalledWith('Sales period', 'Couldn’t open that period. Try again.'));
+  await waitFor(() => expect(view.getByText('Couldn’t open that period. Try again.')).toBeTruthy());
   expect(view.getByLabelText('Today sales').props.accessibilityState.selected).toBe(true);
   expect(view.getByText('200 sats')).toBeTruthy();
 });
