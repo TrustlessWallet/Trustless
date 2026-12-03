@@ -419,12 +419,12 @@ it('reopens the original QR and hides it when payment is pending', async () => {
   validateTerminalInvoice.mockResolvedValue(saved.request.expiresAt);
   verifyTerminalInvoice.mockResolvedValueOnce({ status: 'unknown' }).mockResolvedValueOnce({ status: 'pending' });
   const view = render(<TerminalSalesScreen walletId="wallet-a" network="mainnet" detailSale={saved} onClose={jest.fn()} />);
-  await act(async () => { fireEvent.press(view.getByText('Show QR')); });
+  await act(async () => { fireEvent.press(view.getByLabelText('Invoice QR code')); });
   expect(view.getByLabelText('Original Lightning invoice QR')).toBeTruthy();
   expect(validateTerminalInvoice).toHaveBeenCalledWith(saved.request.invoice, saved.request.amountSats);
   await act(async () => { fireEvent.press(view.getByLabelText('Check payment')); });
   expect(view.queryByLabelText('Original Lightning invoice QR')).toBeNull();
-  expect(view.queryByText('Show QR')).toBeNull();
+  expect(view.queryByLabelText('Invoice QR code')).toBeNull();
 });
 
 it('keeps an expired invoice out of the QR viewer and reports a payment check separately from its actions', async () => {
@@ -432,7 +432,7 @@ it('keeps an expired invoice out of the QR viewer and reports a payment check se
   validateTerminalInvoice.mockResolvedValue(saved.request.expiresAt);
   verifyTerminalInvoice.mockResolvedValue({ status: 'unknown' });
   const view = render(<TerminalSalesScreen walletId="wallet-a" network="mainnet" detailSale={saved} onClose={jest.fn()} />);
-  expect(view.queryByText('Show QR')).toBeNull();
+  expect(view.queryByLabelText('Invoice QR code')).toBeNull();
   await act(async () => { fireEvent.press(view.getByLabelText('Check payment')); });
   expect(view.getByText('No matching payment found yet. You can check again later.')).toBeTruthy();
   fireEvent.press(view.getByLabelText('Dismiss message'));
@@ -440,18 +440,21 @@ it('keeps an expired invoice out of the QR viewer and reports a payment check se
   expect(view.getByLabelText('Check payment')).toBeTruthy();
 });
 
-it('keeps Show QR available and an expanded QR visible through a no-match check', async () => {
+it('keeps the QR disclosure available and an expanded QR visible through a no-match check', async () => {
   const sale = await recordTerminalSale(request('stillopen'));
   validateTerminalInvoice.mockResolvedValue(sale.request.expiresAt);
   verifyTerminalInvoice.mockResolvedValue({ status: 'unknown' });
   const view = render(<TerminalSalesScreen walletId="wallet-a" network="mainnet" detailSale={sale} onClose={jest.fn()} />);
   await act(async () => fireEvent.press(view.getByLabelText('Check payment')));
-  expect(view.getByText('Show QR')).toBeTruthy();
+  expect(view.getByLabelText('Invoice QR code')).toBeTruthy();
   fireEvent.press(view.getByLabelText('Dismiss message'));
-  await act(async () => fireEvent.press(view.getByText('Show QR')));
+  await act(async () => fireEvent.press(view.getByLabelText('Invoice QR code')));
   await act(async () => fireEvent.press(view.getByLabelText('Check payment')));
   expect(view.getByLabelText('Original Lightning invoice QR')).toBeTruthy();
-  expect(view.getByText('Hide QR')).toBeTruthy();
+  expect(view.getByLabelText('Invoice QR code').props.accessibilityState.expanded).toBe(true);
   fireEvent.press(view.getByLabelText('Dismiss message'));
   expect(view.getByLabelText('Original Lightning invoice QR')).toBeTruthy();
+  fireEvent.press(view.getByLabelText('Invoice QR code'));
+  expect(view.queryByLabelText('Original Lightning invoice QR')).toBeNull();
+  expect(view.getByLabelText('Invoice QR code').props.accessibilityState.expanded).toBe(false);
 });

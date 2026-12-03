@@ -581,8 +581,15 @@ export default function TerminalSalesScreen({ walletId, network, onClose, visibl
         {detail.receivedAt ? <DetailField label="VERIFIED" value={formatLongDate(detail.receivedAt)} styles={styles} /> : null}
         <DetailField label="EXPIRES" value={formatLongDate(detail.request.expiresAt)} styles={styles} />
         {detail.paymentId ? <DetailField label="PAYMENT ID" value={detail.paymentId} styles={styles} selectable /> : null}
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Lightning invoice" accessibilityState={{ expanded: expandedInvoiceKey === detailKey }} onPress={() => setExpandedInvoiceKey(value => value === detailKey ? null : detailKey)} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}><Text allowFontScaling maxFontSizeMultiplier={2} style={styles.fieldLabel}>INVOICE</Text><Feather name={expandedInvoiceKey === detailKey ? 'chevron-up' : 'chevron-down'} size={18} color={theme.colors.muted} /></TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Lightning invoice" accessibilityState={{ expanded: expandedInvoiceKey === detailKey }} onPress={() => setExpandedInvoiceKey(value => value === detailKey ? null : detailKey)} style={styles.disclosureRow}><Text allowFontScaling maxFontSizeMultiplier={2} style={styles.fieldLabel}>INVOICE</Text><Feather name={expandedInvoiceKey === detailKey ? 'chevron-up' : 'chevron-down'} size={18} color={theme.colors.muted} /></TouchableOpacity>
         {expandedInvoiceKey === detailKey ? <Text allowFontScaling maxFontSizeMultiplier={2} selectable style={styles.fieldValue}>{detail.request.invoice}</Text> : null}
+        {canShowQr ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Invoice QR code" accessibilityState={{ expanded: showingQr, busy: checking, disabled: checking }} disabled={checking} style={styles.disclosureRow} onPress={() => { if (showingQr) setQrKey(null); else void checkPayment(true); }}>
+          <Text allowFontScaling maxFontSizeMultiplier={2} style={styles.fieldLabel}>QR CODE</Text>
+          <Feather name={showingQr ? 'chevron-up' : 'chevron-down'} size={18} color={theme.colors.muted} />
+        </TouchableOpacity> : null}
+        {showingQr ? <View style={styles.qrContent}><View accessible accessibilityLabel="Original Lightning invoice QR" style={walletQRCardStyle(theme, isDark)}>
+          <WalletQRCode value={detail.request.invoice.toUpperCase()} />
+        </View></View> : null}
       </View>
       {isPaid(detail) ? <View style={styles.checkArea}>
         {refundState.scope === scope && refundState.error ? <><Text allowFontScaling maxFontSizeMultiplier={2} style={styles.checkError}>Refund records unavailable.</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel="Retry refund records" onPress={() => { void refreshRefunds(); }} style={styles.secondaryButton}><Text allowFontScaling maxFontSizeMultiplier={2} style={styles.secondaryText}>Retry</Text></TouchableOpacity></> : null}
@@ -595,12 +602,6 @@ export default function TerminalSalesScreen({ walletId, network, onClose, visibl
         </> : refundState.scope !== scope || refundState.loading ? <Text allowFontScaling maxFontSizeMultiplier={2} style={styles.checkError}>Loading refund records…</Text> : null}
       </View> : null}
       {!isPaid(detail) ? <View style={styles.checkArea}>
-        {showingQr ? <View accessible accessibilityLabel="Original Lightning invoice QR" style={walletQRCardStyle(theme, isDark)}>
-          <WalletQRCode value={detail.request.invoice.toUpperCase()} />
-        </View> : null}
-        {canShowQr ? <TouchableOpacity accessibilityRole="button" disabled={checking} style={styles.secondaryButton} onPress={() => { if (showingQr) setQrKey(null); else void checkPayment(true); }}>
-          <Text style={styles.secondaryText}>{showingQr ? 'Hide QR' : 'Show QR'}</Text>
-        </TouchableOpacity> : null}
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Check payment" disabled={checking} style={styles.checkButton} accessibilityState={{ busy: checking, disabled: checking }} onPress={() => { void checkPayment(); }}><Text allowFontScaling maxFontSizeMultiplier={2} style={styles.checkText}>Check payment</Text></TouchableOpacity>
       </View> : null}
     </ScrollView> : <FlatList
@@ -706,6 +707,8 @@ function makeStyles(colors: { background: string; primary: string; inversePrimar
     itemsDetailPrice: { color: colors.primary, fontFamily: 'SpaceMono-Regular', fontSize: 12, textAlign: 'right', flexShrink: 1 },
     detailsList: { marginHorizontal: 24, marginTop: 24 },
     detailField: { paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: colors.border },
+    disclosureRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    qrContent: { alignItems: 'center', paddingTop: 16, paddingBottom: 12 },
     fieldLabel: { color: colors.muted, fontFamily: 'SpaceMono-Bold', fontSize: 10, letterSpacing: 1.2 },
     fieldValue: { color: colors.primary, fontFamily: 'SpaceMono-Regular', fontSize: 12, lineHeight: 20, marginTop: 9 },
     checkArea: { gap: 12, marginHorizontal: 24, marginTop: 24, alignItems: 'center' },
