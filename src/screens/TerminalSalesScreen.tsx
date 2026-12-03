@@ -2,13 +2,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { TerminalSearchInput } from '../components/TerminalSearchInput';
 import type { TerminalSalesFilter } from '../services/terminalSales';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Keyboard, ScrollView, RefreshControl, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Keyboard, ScrollView, RefreshControl, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import TerminalSheetHeader, { TerminalSheetInteractionContext } from './TerminalSheetHeader';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import QRCode from 'react-native-qrcode-svg';
-import TerminalNotice from '../components/TerminalNotice';
+import { WalletQRCode, walletQRCardStyle } from '../components/WalletQRCode';
 import GlassIconButton from '../components/GlassIconButton';
 import { Text } from '../components/StyledText';
 import { useTheme } from '../contexts/ThemeContext';
@@ -29,7 +28,7 @@ import { useTerminalPro } from '../contexts/TerminalProContext';
 import { useWalletMode } from '../contexts/WalletModeContext';
 import type { TerminalReportSelection } from './TerminalReportsScreen';
 
-type Props = { onOpenBackup?: () => void; walletId: string; network: TerminalNetwork; onClose: () => void; visible?: boolean; onOpenReports?: (selection: TerminalReportSelection) => void; onOpenSale?: (sale: TerminalSale) => void; detailSale?: TerminalSale };
+type Props = { onNotice?: (title: string, message: string) => void; onOpenBackup?: () => void; walletId: string; network: TerminalNetwork; onClose: () => void; visible?: boolean; onOpenReports?: (selection: TerminalReportSelection) => void; onOpenSale?: (sale: TerminalSale) => void; detailSale?: TerminalSale };
 type Cursor = { at: number; id: string };
 type SalesSummary = Awaited<ReturnType<typeof getTerminalSalesSummary>>;
 type LoadState = {
@@ -92,8 +91,8 @@ function statusFor(sale: TerminalSale, now: number): { label: string; tone: 'pai
   }
 }
 
-export default function TerminalSalesScreen({ walletId, network, onClose, visible = true, onOpenBackup, onOpenReports, onOpenSale, detailSale }: Props) {
-  const { theme } = useTheme();
+export default function TerminalSalesScreen({ walletId, network, onClose, visible = true, onOpenBackup, onOpenReports, onOpenSale, detailSale, onNotice = Alert.alert }: Props) {
+  const { theme, isDark } = useTheme();
   const focused = useIsFocused();
   const headerEnabled = useContext(TerminalSheetInteractionContext) && focused;
   const { activeWallet, isLightningInitialized, validateTerminalInvoice, verifyTerminalInvoice } = useWallet();
@@ -140,8 +139,6 @@ export default function TerminalSalesScreen({ walletId, network, onClose, visibl
   const periodIdentity = `${scope}:${period}:${rangeKey}|`;
   const loadIdentity = periodIdentity + filterKey;
   const [checking, setChecking] = useState(false);
-  const [notice, setNotice] = useState('');
-  const dismissNotice = useCallback(() => setNotice(''), []);
   const [qrKey, setQrKey] = useState<string | null>(null);
   const [refundOpen, setRefundOpen] = useState(false);
   const [refundState, setRefundState] = useState<{ scope: string; attempts: TerminalRefundAttempt[]; loading: boolean; error: boolean }>({ scope: '', attempts: [], loading: true, error: false });
@@ -267,10 +264,10 @@ export default function TerminalSalesScreen({ walletId, network, onClose, visibl
     return () => { ++loadGeneration.current; pageBusy.current = false; refreshInFlight.current = 0; unsubscribe(); };
   }, [refresh, !!detailSale]);
 
-  useEffect(() => { ++checkEpoch.current; setQrKey(null); setChecking(false); setNotice(''); checkBusy.current = false; setSharingReceipt(false); }, [scope, selected?.id, visible]);
-  useEffect(() => { setRefundOpen(false); setNotice(''); }, [scope, selected?.id]);
-  useEffect(() => { ++pendingPeriodGeneration.current; periodCache.current.clear(); setPendingPeriod(null);  setSelected(detailSale?.request.walletId === walletId && detailSale.request.network === network ? { scope, id: detailSale.request.id } : null); setPeriodState({ scope, value: 'today' }); setCustomRangeState({ scope, value: null }); setCustomEditor(null); }, [scope, detailSale?.request.id]);
-  useEffect(() => { setNotice(''); setExporting(false); }, [exportIdentity]);
+  useEffect(() => { ++checkEpoch.current; setQrKey(null); setChecking(false); checkBusy.current = false; setSharingReceipt(false); }, [scope, selected?.id, visible]);
+  useEffect(() => { setRefundOpen(false); }, [scope, selected?.id]);
+  useEffect(() => { ++pendingPeriodGeneration.current; periodCache.current.clear(); setPendingPeriod(null); setSelected(detailSale?.request.walletId === walletId && detailSale.request.network === network ? { scope, id: detailSale.request.id } : null); setPeriodState({ scope, value: 'today' }); setCustomRangeState({ scope, value: null }); setCustomEditor(null); }, [scope, detailSale?.request.id]);
+  useEffect(() => { setExporting(false); }, [exportIdentity]);
 
   const refreshDetail = useCallback(async () => {
     const key = selected?.scope === scope ? `${scope}:${selected.id}` : '';
@@ -379,9 +376,9 @@ export default function TerminalSalesScreen({ walletId, network, onClose, visibl
   const close = () => { ++checkEpoch.current; checkBusy.current = false; onClose(); };
   const checkPayment = async (openQr = false, background = false) => {
     if (!detail || checkBusy.current) return;
-    if (!isLightningInitialized || activeWallet?.id !== walletId) { setNotice('Open this wallet and connect to Lightning to check payment.'); return; }
+    if (!isLightningInitialized || activeWallet?.id !== walletId) { onNotice('Check payment', 'Open this wallet and connect to Lightning to check payment.'); return; }
     checkBusy.current = true;
-    if (!background) { setChecking(true); setNotice(''); }
+    if (!background) setChecking(true);
     const epoch = checkEpoch.current;
     const request = detail.request;
     const capturedScope = scope;
@@ -401,9 +398,9 @@ export default function TerminalSalesScreen({ walletId, network, onClose, visibl
         setQrKey(capturedSelection);
         return;
       }
-      if (!background && updated.status === 'unknown') setNotice('No matching payment found yet. You can check again later.');
+      if (!background && updated.status === 'unknown') onNotice('Check payment', 'No matching payment found yet. You can check again later.');
     } catch {
-      if (stillCurrent() && !background) setNotice('Couldn’t verify this payment. Please try again.');
+      if (stillCurrent() && !background) onNotice('Check payment', 'Couldn’t verify this payment. Please try again.');
     } finally {
       if (stillCurrent()) { checkBusy.current = false; if (!background) setChecking(false); }
     }
@@ -422,9 +419,9 @@ export default function TerminalSalesScreen({ walletId, network, onClose, visibl
     const capturedScope = scope;
     const capturedSelection = `${scope}:${detail.request.id}`;
     const isCurrent = () => mounted.current && visibleRef.current && capturedScope === currentScope.current && capturedSelection === selectedKey.current && epoch === checkEpoch.current;
-    receiptBusy.current = epoch; setSharingReceipt(true); setNotice('');
+    receiptBusy.current = epoch; setSharingReceipt(true);
     try { await (format === 'pdf' ? shareTerminalPdfReceipt : shareTerminalReceipt)(detail, refunds, isCurrent); }
-    catch { if (isCurrent()) setNotice(format === 'pdf' ? 'Couldn’t create the PDF. Try again or share the text receipt.' : 'Couldn’t share the receipt. Please try again.'); }
+    catch { if (isCurrent()) onNotice('Share receipt', format === 'pdf' ? 'Couldn’t create the PDF. Try again or share the text receipt.' : 'Couldn’t share the receipt. Please try again.'); }
     finally {
       if (receiptBusy.current === epoch) receiptBusy.current = null;
       if (isCurrent()) setSharingReceipt(false);
@@ -441,10 +438,10 @@ export default function TerminalSalesScreen({ walletId, network, onClose, visibl
     const isCurrent = () => mounted.current && visibleRef.current && currentScope.current === capturedScope && !selectedKey.current && exportRevision.current.value === capturedRevision;
     exportBusy.current = true;
     setExporting(true);
-    setNotice('');
+
     try { await exportTerminalSalesCsv({ walletId, network, period: capturedPeriod, day: capturedDay, customRange: capturedCustomRange, isCurrent }); }
     catch (failure) {
-      if (isCurrent()) setNotice(failure instanceof Error && failure.message === 'Sharing unavailable on this device.'
+      if (isCurrent()) onNotice('Export sales', failure instanceof Error && failure.message === 'Sharing unavailable on this device.'
         ? failure.message : 'Couldn’t export sales. Try again.');
     } finally {
       if (exportRevision.current.value === capturedRevision) {
@@ -498,7 +495,7 @@ export default function TerminalSalesScreen({ walletId, network, onClose, visibl
       if (periodCache.current.size > 6) periodCache.current.delete(periodCache.current.keys().next().value!);
       commit(loaded);
     }).catch(() => {
-      if (mounted.current && generation === pendingPeriodGeneration.current && scope === currentScope.current) { setPendingPeriod(null); setNotice('Couldn’t open that period. Try again.'); }
+      if (mounted.current && generation === pendingPeriodGeneration.current && scope === currentScope.current) { setPendingPeriod(null); onNotice('Sales period', 'Couldn’t open that period. Try again.'); }
     });
   };
 
@@ -596,13 +593,13 @@ export default function TerminalSalesScreen({ walletId, network, onClose, visibl
         </> : refundState.scope !== scope || refundState.loading ? <Text allowFontScaling maxFontSizeMultiplier={2} style={styles.checkError}>Loading refund records…</Text> : null}
       </View> : null}
       {!isPaid(detail) ? <View style={styles.checkArea}>
-        {showingQr ? <View accessible accessibilityLabel="Original Lightning invoice QR" style={{ alignSelf: 'center', backgroundColor: 'white', padding: 18 }}>
-          <QRCode value={detail.request.invoice.toUpperCase()} size={Math.min(260, Math.max(90, width - 104))} color="black" backgroundColor="white" />
+        {showingQr ? <View accessible accessibilityLabel="Original Lightning invoice QR" style={walletQRCardStyle(theme, isDark)}>
+          <WalletQRCode value={detail.request.invoice.toUpperCase()} />
         </View> : null}
         {canShowQr ? <TouchableOpacity accessibilityRole="button" disabled={checking} style={styles.secondaryButton} onPress={() => { if (showingQr) setQrKey(null); else void checkPayment(true); }}>
           <Text style={styles.secondaryText}>{showingQr ? 'Hide QR' : 'Show QR'}</Text>
         </TouchableOpacity> : null}
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Check payment" disabled={checking} style={[styles.checkButton, checking && styles.checkDisabled]} onPress={() => { void checkPayment(); }}><Text allowFontScaling maxFontSizeMultiplier={2} style={styles.checkText}>{checking ? 'Checking…' : 'Check payment'}</Text></TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Check payment" disabled={checking} style={styles.checkButton} accessibilityState={{ busy: checking, disabled: checking }} onPress={() => { void checkPayment(); }}><Text allowFontScaling maxFontSizeMultiplier={2} style={styles.checkText}>Check payment</Text></TouchableOpacity>
       </View> : null}
     </ScrollView> : <FlatList
       style={styles.scroll}
@@ -643,7 +640,6 @@ export default function TerminalSalesScreen({ walletId, network, onClose, visibl
           : null}
       showsVerticalScrollIndicator={false}
     />}
-    {notice && visible && focused ? <TerminalNotice message={notice} dismiss={dismissNotice} /> : null}
   </View>{proGate.proSheet}</>;
 }
 
@@ -709,12 +705,11 @@ function makeStyles(colors: { background: string; primary: string; inversePrimar
     detailField: { paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: colors.border },
     fieldLabel: { color: colors.muted, fontFamily: 'SpaceMono-Bold', fontSize: 10, letterSpacing: 1.2 },
     fieldValue: { color: colors.primary, fontFamily: 'SpaceMono-Regular', fontSize: 12, lineHeight: 20, marginTop: 9 },
-    checkArea: { marginHorizontal: 24, marginTop: 24, alignItems: 'center' },
+    checkArea: { gap: 12, marginHorizontal: 24, marginTop: 24, alignItems: 'center' },
     checkError: { color: colors.muted, fontFamily: 'SpaceMono-Regular', fontSize: 12, lineHeight: 19, textAlign: 'center', marginBottom: 12 },
     checkButton: { backgroundColor: colors.primary, borderRadius: 8, minHeight: 52, width: '100%', alignItems: 'center', justifyContent: 'center' },
-    checkDisabled: { opacity: 0.6 },
     checkText: { color: colors.inversePrimary, fontFamily: 'SpaceMono-Bold', fontSize: 14, textAlign: 'center' },
-    secondaryButton: { borderColor: colors.border, borderWidth: 1, borderRadius: 8, minHeight: 48, width: '100%', alignItems: 'center', justifyContent: 'center', marginTop: 12 },
+    secondaryButton: { borderColor: colors.border, borderWidth: 1, borderRadius: 8, minHeight: 48, width: '100%', alignItems: 'center', justifyContent: 'center' },
     secondaryText: { color: colors.primary, fontFamily: 'SpaceMono-Bold', fontSize: 12, textAlign: 'center' },
     refundSummary: { alignSelf: 'stretch', marginBottom: 22 },
     refundSummaryLine: { color: colors.primary, fontFamily: 'SpaceMono-Regular', fontSize: 12, marginTop: 9 },

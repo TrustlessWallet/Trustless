@@ -5,6 +5,8 @@ import { Feather } from '@expo/vector-icons';
 import { SymbolView } from 'expo-symbols';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { createNativeStackNavigator, NativeStackNavigationProp } from '@react-navigation/native-stack';
+import TerminalNotice from '../components/TerminalNotice';
+import { terminalInvoiceErrorMessage } from '../services/terminalInvoiceError';
 import AnimatedSuccess from '../components/AnimatedSuccess';
 import QRCode from 'react-native-qrcode-svg';
 import * as Haptics from 'expo-haptics';
@@ -41,7 +43,7 @@ const FIAT_UNITS: FiatCurrency[] = ['USD', 'EUR', 'CHF'];
 const isFiat = (unit: TerminalUnit): unit is FiatCurrency => FIAT_UNITS.includes(unit as FiatCurrency);
 export const isTerminalPollDue = (lastAttempt: number, intervalMs: number, now = Date.now()) => now < lastAttempt || now - lastAttempt >= intervalMs;
 
-type TerminalStackParams = { Checkout: undefined; Settings: undefined; ReceiptSettings: undefined; Backup: undefined; Sales: undefined; SaleDetails: { walletId: string; network: ReturnType<typeof terminalNetwork>; sale: TerminalSale }; Reports: { walletId: string; network: ReturnType<typeof terminalNetwork>; selection: TerminalReportSelection }; Items: undefined; QuickItems: undefined; ItemEditor: { item?: TerminalItem } | undefined; Invoice: undefined };
+type TerminalStackParams = { Notice: { title: string; message: string }; Checkout: undefined; Settings: undefined; ReceiptSettings: undefined; Backup: undefined; Sales: undefined; SaleDetails: { walletId: string; network: ReturnType<typeof terminalNetwork>; sale: TerminalSale }; Reports: { walletId: string; network: ReturnType<typeof terminalNetwork>; selection: TerminalReportSelection }; Items: undefined; QuickItems: undefined; ItemEditor: { item?: TerminalItem } | undefined; Invoice: undefined };
 const TerminalStack = createNativeStackNavigator<TerminalStackParams>();
 type CheckoutNavigation = NativeStackNavigationProp<TerminalStackParams, 'Checkout'>;
 type InvoiceNavigation = NativeStackNavigationProp<TerminalStackParams, 'Invoice'>;
@@ -110,7 +112,8 @@ function CheckoutVisibility({ onChange, children }: { onChange: (focused: boolea
 
 function SalesRoute({ walletId, network, rootVisible, onClose, onOpenBackup, onOpenReports, onOpenSale, sale }: { walletId: string; network: ReturnType<typeof terminalNetwork>; rootVisible: boolean; onClose: () => void; onOpenBackup?: () => void; onOpenReports?: (selection: TerminalReportSelection) => void; onOpenSale?: (sale: TerminalSale) => void; sale?: TerminalSale }) {
   const focused = useIsFocused();
-  return <TerminalSalesScreen walletId={walletId} network={network} visible={rootVisible && focused} onOpenBackup={onOpenBackup} onClose={onClose} onOpenReports={onOpenReports} onOpenSale={onOpenSale} detailSale={sale} />;
+  const navigation = useNavigation<NativeStackNavigationProp<TerminalStackParams>>();
+  return <TerminalSalesScreen onNotice={(title, message) => navigation.navigate('Notice', { title, message })} walletId={walletId} network={network} visible={rootVisible && focused} onOpenBackup={onOpenBackup} onClose={onClose} onOpenReports={onOpenReports} onOpenSale={onOpenSale} detailSale={sale} />;
 }
 
 function ReportsRoute({ walletId, network, rootVisible, selection, settingsUnit, onClose }: { walletId: string; network: ReturnType<typeof terminalNetwork>; rootVisible: boolean; selection: TerminalReportSelection; settingsUnit: TerminalUnit | null | undefined; onClose: () => void }) {
@@ -445,7 +448,9 @@ export default function TerminalScreen({ visible = true, onExit }: { visible?: b
         setRates(fresh); setNow(Date.now()); setRateError('');
       } else sats = parseTerminalAmount(requestAmount, requestUnit);
       const reportingFlight = fiatQuote ? Promise.resolve(reportingRate) : getTerminalReportingRate('USD');
-      const created = await createTerminalInvoice(sats);
+      const created = await createTerminalInvoice(sats).catch((failure: unknown) => {
+        throw new Error(terminalInvoiceErrorMessage(failure));
+      });
       reportingRate = await reportingFlight;
       if (!mounted.current || captured !== generation.current || capturedScope !== scopeRef.current) return;
       const next: TerminalRequest = {
@@ -467,7 +472,9 @@ export default function TerminalScreen({ visible = true, onExit }: { visible?: b
     } catch (e) {
       if (mounted.current && captured === generation.current) {
         setStage('creationFailed');
-        setError((e as Error)?.message || 'Could not create the request.');
+        const message = (e as Error)?.message || 'Couldn’t generate this invoice. Try again.';
+        if (checkoutNavigation.current && activeRef.current) checkoutNavigation.current.navigate('Notice', { title: 'Generate invoice', message });
+        else setError(message);
       }
     } finally { if (captured === generation.current) busy.current = false; }
   };
@@ -793,6 +800,9 @@ export default function TerminalScreen({ visible = true, onExit }: { visible?: b
     </TerminalStack.Screen>
     <TerminalStack.Screen name="Items" options={sheetOptions}>
       {({ navigation }) => activeWallet ? <TerminalItemsScreen walletId={activeWallet.id} network={network} preferredUnit={unit} onEdit={item => navigation.navigate('ItemEditor', { item })} onClose={() => navigation.goBack()} /> : null}
+    </TerminalStack.Screen>
+    <TerminalStack.Screen name="Notice" options={{ ...quickItemsSheetOptions, sheetAllowedDetents: [0.32, 0.55], sheetGrabberVisible: true }}>
+      {({ navigation, route }) => <TerminalNotice {...route.params} dismiss={() => navigation.goBack()} />}
     </TerminalStack.Screen>
     <TerminalStack.Screen name="QuickItems" options={quickItemsSheetOptions}>
       {({ navigation }) => <TerminalQuickItemsScreen error={basketError} catalog={catalog ?? []} catalogPending={catalog === null} onRetry={catalogError ? () => reloadCatalog(v => v + 1) : undefined}
