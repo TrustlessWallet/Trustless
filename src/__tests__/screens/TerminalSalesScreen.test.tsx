@@ -413,3 +413,28 @@ it('offers backup once on the owner Sales list even when the paid sale was yeste
   await waitFor(() => expect(next.getByText('No sales today')).toBeTruthy());
   expect(next.queryByText('Keep a copy of your sales')).toBeNull();
 });
+
+it('reopens the original QR and hides it when payment is pending', async () => {
+  const saved = await recordTerminalSale(request('reopen'));
+  validateTerminalInvoice.mockResolvedValue(saved.request.expiresAt);
+  verifyTerminalInvoice.mockResolvedValueOnce({ status: 'unknown' }).mockResolvedValueOnce({ status: 'pending' });
+  const view = render(<TerminalSalesScreen walletId="wallet-a" network="mainnet" detailSale={saved} onClose={jest.fn()} />);
+  await act(async () => { fireEvent.press(view.getByText('Show QR')); });
+  expect(view.getByLabelText('Original Lightning invoice QR')).toBeTruthy();
+  expect(validateTerminalInvoice).toHaveBeenCalledWith(saved.request.invoice, saved.request.amountSats);
+  await act(async () => { fireEvent.press(view.getByLabelText('Check payment')); });
+  expect(view.queryByLabelText('Original Lightning invoice QR')).toBeNull();
+  expect(view.queryByText('Show QR')).toBeNull();
+});
+
+it('keeps an expired invoice out of the QR viewer and lets the cashier dismiss check feedback', async () => {
+  const saved = await recordTerminalSale({ ...request('expired'), createdAt: now - 120000, expiresAt: now - 60000 });
+  validateTerminalInvoice.mockResolvedValue(saved.request.expiresAt);
+  verifyTerminalInvoice.mockResolvedValue({ status: 'unknown' });
+  const view = render(<TerminalSalesScreen walletId="wallet-a" network="mainnet" detailSale={saved} onClose={jest.fn()} />);
+  expect(view.queryByText('Show QR')).toBeNull();
+  await act(async () => { fireEvent.press(view.getByLabelText('Check payment')); });
+  fireEvent.press(view.getByLabelText('Dismiss message'));
+  expect(view.queryByText(/No matching payment/)).toBeNull();
+  expect(view.getByLabelText('Check payment')).toBeTruthy();
+});
