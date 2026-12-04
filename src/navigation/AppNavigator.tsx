@@ -1,9 +1,11 @@
+import { IS_TESTNET } from '../constants/network';
+import ShopSubmissionScreen from '../screens/ShopSubmissionScreen';
 import { SMALL_NATIVE_SHEET_CORNER_RADIUS } from '../constants/theme';
 import React, { useState, useEffect, useRef } from 'react';
 import { NavigationContainer, useNavigationContainerRef, DefaultTheme } from '@react-navigation/native';
 import { createNativeStackNavigator, NativeStackNavigationOptions, NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList, TabParamList } from '../types';
-import { useWallet } from '../contexts/WalletContext';
+import { useActiveWallet, useWallet } from '../contexts/WalletContext';
 import { useWalletMode } from '../contexts/WalletModeContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { View, AppState, Image, Platform } from 'react-native';
@@ -52,6 +54,14 @@ import TransactionHistoryScreen from '../screens/TransactionHistoryScreen';
 import SheetHeader from '../components/SheetHeader';
 import GlassIconButton from '../components/GlassIconButton';
 
+
+function ShopRoute({ route, navigation }: NativeStackScreenProps<RootStackParamList, 'ShopSubmission'>) {
+  const wallet = useActiveWallet();
+  const { cashierState } = useWalletMode();
+  const allowed = wallet?.id === route.params.walletId && wallet.type !== 'watch-only' && cashierState === 'off' && !IS_TESTNET;
+  useEffect(() => { if (!allowed && navigation.isFocused()) navigation.goBack(); }, [allowed, navigation]);
+  return allowed ? <ShopSubmissionScreen key={wallet.id} walletId={wallet.id} initialPin={route.params.pin} onClose={() => navigation.goBack()} /> : null;
+}
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const BIOMETRICS_ENABLED_KEY = '@biometricsEnabled';
@@ -465,6 +475,7 @@ const AppNavigator = ({ onBootReady }: { onBootReady?: () => void }) => {
 
         {/* Modals with Close Buttons */}
         <Stack.Group screenOptions={{ presentation: 'modal', ...android_sheet_options }}>
+          <Stack.Screen name="ShopSubmission" component={ShopRoute} options={{ headerShown: false }} />
           <Stack.Screen
             name="BalanceDetail"
             component={BalanceDetailScreen}

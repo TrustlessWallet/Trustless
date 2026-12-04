@@ -11,7 +11,7 @@ import MapScreen from '../screens/MapScreen';
 
 const Tab = createNativeBottomTabNavigator<TabParamList>();
 
-const TabNavigator = () => {
+const TabNavigator = ({ onAddShop }: React.ComponentProps<typeof MapScreen> = {}) => {
   const { theme } = useTheme();
   const isFocused = useIsFocused();
 
@@ -31,7 +31,6 @@ const TabNavigator = () => {
         {/* Map Screen */}
         <Tab.Screen
           name="Map"
-          component={MapScreen}
           options={{
             title: '',
             tabBarIcon: ({ focused }) => ({
@@ -39,7 +38,9 @@ const TabNavigator = () => {
               name: focused ? 'map.fill' : 'map',
             } as any), 
           }}
-        />
+        >
+          {() => <MapScreen onAddShop={onAddShop} />}
+        </Tab.Screen>
         
         {/* Wallet Screen */}
         <Tab.Screen
