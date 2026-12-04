@@ -1,4 +1,3 @@
-import ShopSubmissionScreen from './ShopSubmissionScreen';
 import { readShop } from '../services/shopSubmission';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useEffect, useRef, useState } from 'react';
@@ -20,10 +19,10 @@ import TerminalSheetHeader from './TerminalSheetHeader';
 import TerminalProBadge from '../components/TerminalProBadge';
 import { SHEET_HEADER_HEIGHT } from '../constants/theme';
 
-type Props = { unit: TerminalUnit; onSelectUnit: (unit: TerminalUnit) => void; onClose: () => void; onOpenItems?: () => void; onOpenReceipts?: () => void; onOpenBackup?: () => void; getTerminalDraft?: () => CashierTerminalDraft | null };
+type Props = { unit: TerminalUnit; onSelectUnit: (unit: TerminalUnit) => void; onClose: () => void; onOpenItems?: () => void; onOpenReceipts?: () => void; onOpenBackup?: () => void; onOpenShop?: () => void; getTerminalDraft?: () => CashierTerminalDraft | null };
 const units: TerminalUnit[] = ['USD', 'EUR', 'CHF', 'sats', 'BTC'];
 
-export default function TerminalSettingsScreen({ unit, onSelectUnit, onClose, onOpenItems, onOpenReceipts, onOpenBackup, getTerminalDraft }: Props) {
+export default function TerminalSettingsScreen({ unit, onSelectUnit, onClose, onOpenItems, onOpenReceipts, onOpenBackup, onOpenShop, getTerminalDraft }: Props) {
   const appNotice = useAppNotice();
   const { theme } = useTheme();
   const activeWallet = useActiveWallet();
@@ -70,20 +69,18 @@ export default function TerminalSettingsScreen({ unit, onSelectUnit, onClose, on
   const scrollY = useRef(new Animated.Value(0)).current;
   const fadeOpacity = scrollY.interpolate({ inputRange: [0, 100], outputRange: [0, 1], extrapolate: 'clamp' });
   const styles = makeStyles(theme.colors);
-  const [shopOpen, setShopOpen] = useState(false);
   const [shopLabel, setShopLabel] = useState('Add your shop');
   const canList = !!activeWallet && activeWallet.type !== 'watch-only' && cashierState === 'off' && !IS_TESTNET;
   useEffect(() => {
     let current = true;
-    if (canList && focused && !shopOpen) {
+    if (canList && focused) {
       setShopLabel('Add your shop');
       void readShop(activeWallet.id).then(saved => {
         if (current && saved) setShopLabel(saved.outcome ? 'View submission' : 'Continue draft');
       }).catch(() => {});
     }
     return () => { current = false; };
-  }, [activeWallet?.id, canList, focused, shopOpen]);
-  if (shopOpen && canList && focused) return <ShopSubmissionScreen key={activeWallet.id} walletId={activeWallet.id} onClose={() => setShopOpen(false)} />;
+  }, [activeWallet?.id, canList, focused]);
   return <View style={{ flex: 1 }}><><View pointerEvents={focused && !proGate.isOpen ? 'auto' : 'none'} style={styles.root}>
     <Animated.View pointerEvents="none" style={[styles.scrollFade, { opacity: fadeOpacity }]}>
       <LinearGradient colors={[theme.colors.background, theme.colors.background + 'CC', theme.colors.background + '66', theme.colors.background + '00']} locations={[0, 0.4, 0.7, 1]} style={StyleSheet.absoluteFill} />
@@ -113,7 +110,7 @@ export default function TerminalSettingsScreen({ unit, onSelectUnit, onClose, on
           </TouchableOpacity>
         </View> : null}
         {activeWallet && activeWallet.type !== 'watch-only' && cashierState === 'off' && onOpenBackup ? <View style={styles.rowWrapper}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Terminal backup" onPress={onOpenBackup} style={styles.row}><Text allowFontScaling maxFontSizeMultiplier={2} style={styles.rowLabel}>Backup</Text><Feather name="chevron-right" size={24} color={theme.colors.primary} /></TouchableOpacity></View> : null}
-        {canList && <View style={styles.rowWrapper}><TouchableOpacity accessibilityRole="button" onPress={() => setShopOpen(true)} style={styles.row}>
+        {canList && onOpenShop && <View style={styles.rowWrapper}><TouchableOpacity accessibilityRole="button" onPress={onOpenShop} style={styles.row}>
           <Text style={styles.rowLabel}>BTC Map</Text><View style={styles.rowEnd}><Text style={styles.currentUnit}>{shopLabel}</Text><Feather name="chevron-right" size={24} color={theme.colors.primary} /></View>
         </TouchableOpacity></View>}
         {activeWallet && activeWallet.type !== 'watch-only' ? <View style={styles.rowWrapper}>

@@ -1,3 +1,4 @@
+import ShopSubmissionScreen from './ShopSubmissionScreen';
 import { SMALL_NATIVE_SHEET_CORNER_RADIUS } from '../constants/theme';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Platform, Pressable, ScrollView, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
@@ -43,7 +44,7 @@ const FIAT_UNITS: FiatCurrency[] = ['USD', 'EUR', 'CHF'];
 const isFiat = (unit: TerminalUnit): unit is FiatCurrency => FIAT_UNITS.includes(unit as FiatCurrency);
 export const isTerminalPollDue = (lastAttempt: number, intervalMs: number, now = Date.now()) => now < lastAttempt || now - lastAttempt >= intervalMs;
 
-type TerminalStackParams = { Checkout: undefined; Settings: undefined; ReceiptSettings: undefined; Backup: undefined; Sales: undefined; SaleDetails: { walletId: string; network: ReturnType<typeof terminalNetwork>; sale: TerminalSale }; Reports: { walletId: string; network: ReturnType<typeof terminalNetwork>; selection: TerminalReportSelection }; Items: undefined; QuickItems: undefined; ItemEditor: { item?: TerminalItem } | undefined; Invoice: undefined };
+type TerminalStackParams = { Checkout: undefined; Settings: undefined; ShopSubmission: undefined; ReceiptSettings: undefined; Backup: undefined; Sales: undefined; SaleDetails: { walletId: string; network: ReturnType<typeof terminalNetwork>; sale: TerminalSale }; Reports: { walletId: string; network: ReturnType<typeof terminalNetwork>; selection: TerminalReportSelection }; Items: undefined; QuickItems: undefined; ItemEditor: { item?: TerminalItem } | undefined; Invoice: undefined };
 const TerminalStack = createNativeStackNavigator<TerminalStackParams>();
 type CheckoutNavigation = NativeStackNavigationProp<TerminalStackParams, 'Checkout'>;
 type InvoiceNavigation = NativeStackNavigationProp<TerminalStackParams, 'Invoice'>;
@@ -793,9 +794,12 @@ export default function TerminalScreen({ visible = true, onExit }: { visible?: b
       }}
     </TerminalStack.Screen>
     <TerminalStack.Screen name="Settings" options={sheetOptions}>
-      {({ navigation }) => <TerminalSettingsScreen unit={unit} onSelectUnit={selectUnit} getTerminalDraft={getTerminalDraft} onOpenItems={() => navigation.navigate('Items')} onOpenReceipts={() => navigation.navigate('ReceiptSettings')} onOpenBackup={() => navigation.navigate('Backup')} onClose={() => navigation.goBack()} />}
+      {({ navigation }) => <TerminalSettingsScreen unit={unit} onSelectUnit={selectUnit} getTerminalDraft={getTerminalDraft} onOpenItems={() => navigation.navigate('Items')} onOpenReceipts={() => navigation.navigate('ReceiptSettings')} onOpenShop={() => navigation.navigate('ShopSubmission')} onOpenBackup={() => navigation.navigate('Backup')} onClose={() => navigation.goBack()} />}
     </TerminalStack.Screen>
-    <TerminalStack.Screen name="Sales" options={sheetOptions}>
+    <TerminalStack.Screen name="ShopSubmission" options={sheetOptions}>
+      {({ navigation }) => activeWallet && cashierState === 'off' ? <ShopSubmissionScreen walletId={activeWallet.id} onClose={() => navigation.goBack()} /> : null}
+    </TerminalStack.Screen>
+    <TerminalStack.Screen name="Sales"  options={sheetOptions}>
       {({ navigation }) => activeWallet ? <SalesRoute walletId={activeWallet.id} network={network} rootVisible={visible} onClose={() => navigation.goBack()} onOpenBackup={() => navigation.navigate('Backup')} onOpenReports={selection => navigation.navigate('Reports', { walletId: activeWallet.id, network, selection })} onOpenSale={sale => navigation.navigate('SaleDetails', { walletId: activeWallet.id, network, sale })} /> : null}
     </TerminalStack.Screen>
     <TerminalStack.Screen name="SaleDetails" options={sheetOptions}>

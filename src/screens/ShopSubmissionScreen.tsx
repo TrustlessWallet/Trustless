@@ -29,7 +29,10 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
   const navigation = useNavigation();
   const notice = useAppNotice(walletId);
   const [receipts, setReceipts] = useState<ShopRecord[]>([]);
-  const [record, setRecord] = useState<ShopRecord>();
+  const [currentRecord, setRecord] = useState<ShopRecord>();
+  const [hub, setHub] = useState(false);
+  const [selectedReceipt, setSelectedReceipt] = useState<ShopRecord>();
+  const record = selectedReceipt ?? currentRecord;
   const [loadError, setLoadError] = useState(false);
   const [reload, setReload] = useState(0);
   const [auth, setAuth] = useState(false);
@@ -69,7 +72,7 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
         if (!cancelled) setReceipts(history);
         const branding = saved ? null : await loadTerminalReceiptBranding(walletId, 'mainnet').catch(() => null);
         const value: ShopRecord = saved ?? { step: 'location', draft: { ...emptyDraft, pin: firstPin.current ?? null, name: branding?.name ?? '' } };
-        if (!cancelled) { latest.current = value; setRecord(value); setLoadError(false); }
+        if (!cancelled) { latest.current = value; setRecord(value); setHub(history.length > 0 || !!value.outcome); setLoadError(false); }
       } catch { if (!cancelled) setLoadError(true); }
     }
     void load();
@@ -105,13 +108,13 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
   useEffect(() => { if (issue) notice.show(issue); }, [issue]);
   function button(title: string, press: () => void, primary = false, selected = false) {
     return <TouchableOpacity key={title} accessibilityRole="button" accessibilityState={{ disabled: busy, selected }} disabled={busy} onPress={press}
-      style={[styles.button, primary && { minHeight: 56, borderRadius: 8 }, { borderColor: selected ? colors.bitcoin : colors.border, backgroundColor: primary ? colors.primary : colors.surface }]}>
+      style={[styles.button, primary && { minHeight: 56, borderRadius: 8, borderWidth: 0 }, { borderColor: selected ? colors.bitcoin : colors.border, backgroundColor: primary ? colors.primary : colors.surface }]}>
       {busy && primary && <ActivityIndicator style={{ position: 'absolute', left: 16 }} color={colors.inversePrimary} />}
       <Text style={{ color: primary ? colors.inversePrimary : colors.primary, fontFamily: primary ? 'SpaceMono-Bold' : 'SpaceMono-Regular', fontSize: primary ? 16 : 14 }}>{title}</Text>
     </TouchableOpacity>;
   }
   function field(title: string, value: string, onChangeText: (s: string) => void, secure = false) {
-    return <View style={styles.field}><Text style={{ color: colors.muted }}>{title}</Text>
+    return <View style={styles.field}><Text style={{ color: colors.primary, fontFamily: 'SpaceMono-Bold', fontSize: 14 }}>{title}</Text>
       <StyledInput accessibilityLabel={title} value={value} editable={!busy} maxLength={secure ? 256 : 240} onChangeText={onChangeText}
         autoFocus={title === 'Business category'} autoCapitalize="none" autoCorrect={false} autoComplete="off" importantForAutofill="no" secureTextEntry={secure} /></View>;
   }
@@ -197,7 +200,7 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
       setRetryConfirmed(!published && !row && !record.id);
     }, 'Couldn’t check BTC Map. Try again later.');
   }
-  const title = record?.outcome ? 'Submission' : auth ? 'BTC Map sign-in' : record?.step === 'details' ? 'Shop details' : record?.step === 'review' ? 'Review your shop' : 'Place your shop';
+  const title = hub ? 'Your shops' : record?.outcome ? 'Submission' : auth ? 'BTC Map sign-in' : record?.step === 'details' ? 'Shop details' : record?.step === 'review' ? 'Review your shop' : 'Place your shop';
   const transition = useRef(new Animated.Value(1)).current;
   const [motion, setMotion] = useState(false);
   useEffect(() => {
@@ -213,38 +216,52 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
     animation.start();
     return () => animation.stop();
   }, [title, transition, motion]);
-  const back = auth || (record && !record.outcome && record.step !== 'location') || editing;
+  const back = selectedReceipt || receipts.length > 0 || currentRecord?.outcome || auth || (record && !record.outcome && record.step !== 'location') || editing;
   function previous() {
+    if (selectedReceipt || record?.outcome || (!auth && record?.step === 'location')) {
+      setSelectedReceipt(undefined); setHub(true); setStatus(''); setTicket(''); setListed(undefined); return;
+    }
     if (auth) { setAuth(false); setPassword(''); setUsername(''); setIssue(''); }
     else if (editing) { setEditing(false); move('review'); }
     else move(record?.step === 'review' ? 'details' : 'location');
   }
   const copy = (s: string) => <Text style={{ color: colors.muted, lineHeight: 22 }}>{s}</Text>;
   return <KeyboardAvoidingView behavior={Platform.OS === 'android' ? 'height' : undefined} style={{ flex: 1, backgroundColor: colors.background }}>
-    <TerminalSheetHeader title={title} onClose={close} disabled={busy} closeLabel="Close shop submission" leading={back && !record?.outcome ?
+    <TerminalSheetHeader title={title} onClose={close} disabled={busy} closeLabel="Close shop submission" leading={back && !hub ?
       <GlassIconButton accessibilityLabel="Back" onPress={previous} disabled={busy}><Feather name="chevron-left" size={20} color={colors.primary} /></GlassIconButton> : undefined} />
-    <Animated.ScrollView style={{ opacity: transition, transform: [{ translateY: transition.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }} key={record?.outcome ?? (auth ? 'auth' : record?.step)} automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}>
+    <Animated.ScrollView style={{ opacity: transition, transform: [{ translateY: transition.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }} key={hub ? 'hub' : record?.outcome ?? (auth ? 'auth' : record?.step)} automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}>
       {!record || !d ? loadError ? button('Retry loading draft', () => setReload(x => x + 1)) : <ActivityIndicator /> :
-      record.outcome ? <>
+      hub ? <>
+        <Text style={[styles.title, { color: colors.primary }]}>Your BTC Map submissions</Text>
+        {copy('Continue your draft or open a submitted shop to check its review status.')}
+        {!currentRecord?.outcome && button('Continue draft', () => { setSelectedReceipt(undefined); setHub(false); }, true)}
+        {[...(currentRecord?.outcome ? [currentRecord] : []), ...receipts].map((receipt, index) =>
+          <TouchableOpacity key={index} accessibilityRole="button" onPress={() => { setSelectedReceipt(receipt); setHub(false); setStatus(''); setTicket(''); setListed(undefined); }}
+            style={{ paddingVertical: 18, borderBottomWidth: 1, borderColor: colors.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <View style={{ flex: 1, gap: 6 }}><Text style={{ fontFamily: 'SpaceMono-Bold', color: colors.primary }}>{receipt.draft.name}</Text>
+            {copy(receipt.id ? 'Submission #' + receipt.id : 'Delivery unconfirmed')}</View><Feather name="chevron-right" size={20} color={colors.primary} />
+          </TouchableOpacity>)}
+      </> : record.outcome ? <>
         {record.outcome === 'received' ? <View style={{ paddingVertical: 32 }}><AnimatedSuccess title="Submitted for review" /></View> : <View style={{ alignItems: 'center', paddingVertical: 32, gap: 16 }}><Feather name="help-circle" size={48} color={colors.muted} /><Text style={styles.title}>Delivery unconfirmed</Text></View>}
         {copy(record.outcome === 'received' ? `BTC Map received ${d.name}. Submission #${record.id}.` : 'The connection ended before confirmation. Your shop may already be in the review queue.')}
-        {record.outcome === 'received' && button('Start another submission', () => { void run(async () => { await archiveShop(walletId, record); setReceipts(previous => [...previous, record]); setAuth(false); setStatus(''); setTicket(''); setListed(undefined); setChecked(false); setMatches([]); await update({ draft: { ...emptyDraft }, step: 'location' }); }, 'Couldn’t save your previous submission.'); })}
+        {record.outcome === 'received' && currentRecord?.outcome && button('Start another submission', () => { void run(async () => { await archiveShop(walletId, currentRecord!); setReceipts(previous => [...previous, currentRecord!]); setSelectedReceipt(undefined); setAuth(false); setStatus(''); setTicket(''); setListed(undefined); setChecked(false); setMatches([]); await update({ draft: { ...emptyDraft }, step: 'location' }); }, 'Couldn’t save your previous submission.'); })}
         {button('Check submission', checkStatus, true)}{status ? copy(status) : null}
         {ticket ? button('View review ticket', () => open(ticket)) : null}
         {listed?.url ? button('View matching shop on map', () => open(listed.url!)) : button('View BTC Map', () => open('https://btcmap.org/map'))}
         {retryConfirmed ? button('Return to review for another attempt', () => { setRetryConfirmed(false); setStatus(''); setAuth(false); change({ draft: d, step: 'review' }); }) : null}
       </> : auth ? <>
-        {copy('BTC Map requires an account for submissions sent from Trustless. Your public submission is linked to that account.')}
-        {copy('Your credentials go directly to api.btcmap.org. Trustless does not save your username, password or sign-in token.')}
+        <Text style={[styles.title, { color: colors.primary }]}>Submit with your BTC Map account</Text>
+        {copy('BTC Map requires sign-in to link this submission to your account.')}
+        <View style={{ padding: 16, backgroundColor: colors.surface, borderRadius: 12, gap: 8 }}><Text style={{ color: colors.primary, fontFamily: 'SpaceMono-Bold' }}>Your sign-in stays private</Text>{copy('Credentials go directly to BTC Map. Trustless does not save your password or sign-in token.')}</View>
         {field('BTC Map username', username, setUsername)}{field('BTC Map password', password, setPassword, true)}
         {button('Sign in and submit', () => void run(submit, 'Couldn’t save submission progress on this device.'), true)}
         {button('Create a BTC Map account', () => open('https://btcmap.org/signup'))}
       </> : record.step === 'location' ? <>
-        {receipts.length > 0 && <View style={{ padding: 16, borderRadius: 12, backgroundColor: colors.surface, gap: 8 }}><Text style={{ fontFamily: 'SpaceMono-Bold' }}>Previous submissions</Text>{receipts.map((receipt, index) => <Text key={index} style={{ color: colors.muted }}>{receipt.draft.name} · #{receipt.id}</Text>)}{copy('Starting a new form keeps your earlier submissions in BTC Map’s review queue.')}</View>}
+
         {copy('Tap the map at your entrance. Confirm the pin to check BTC Map for nearby shops.')}
         <View style={{ marginHorizontal: -24 }}><TerminalSearchInput label="Search street and city" value={query} onChangeText={setQuery} onSubmit={() => locate(true)} /></View>
         <View style={styles.wrap}>{button('Use my location', () => locate(false))}</View>
-        <MapView ref={map} style={[styles.map, { borderWidth: 1, borderColor: colors.border }]} initialRegion={d.pin ? focusRegion(d.pin) : { latitude: 20, longitude: 0, latitudeDelta: 110, longitudeDelta: 110 }}
+        <MapView ref={map} style={[styles.map, { borderWidth: 1, borderColor: colors.primary }]} initialRegion={d.pin ? focusRegion(d.pin) : { latitude: 20, longitude: 0, latitudeDelta: 110, longitudeDelta: 110 }}
           onPress={e => { if (!locked.current) setPin(e.nativeEvent.coordinate); }}>{d.pin && <Marker key={d.pin.latitude + ',' + d.pin.longitude} coordinate={d.pin} />}</MapView>
         {d.pin && copy(`${d.pin.latitude.toFixed(5)}, ${d.pin.longitude.toFixed(5)}`)}
         {matches.length > 0 && copy('Already here? Check these nearby places.')}
@@ -263,10 +280,15 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
         {button('Review shop', () => { if (!d.name.trim() || !d.category.trim() || !(d.lightning || d.onchain || d.nfc)) { setIssue('Add a name, category and at least one payment method.'); return; } setEditing(false); move('review'); }, true)}
       </> : <>
         {copy('These details will be shared publicly with BTC Map for review.')}
-        {d.pin && <MapView style={[styles.preview, { borderWidth: 1, borderColor: colors.border }]} initialRegion={focusRegion(d.pin)} scrollEnabled={false} zoomEnabled={false}><Marker coordinate={d.pin} /></MapView>}
+        {d.pin && <MapView style={[styles.preview, { borderWidth: 1, borderColor: colors.primary }]} initialRegion={focusRegion(d.pin)} scrollEnabled={false} zoomEnabled={false}><Marker coordinate={d.pin} /></MapView>}
         {button('Edit location', () => { setEditing(true); move('location'); })}
         <Text style={[styles.title, { color: colors.primary }]}>{d.name}</Text>
-        {copy([label(d.category), [d.lightning && 'Lightning', d.onchain && 'On-chain', d.nfc && 'NFC'].filter(Boolean).join(' · '), d.address, d.website, d.hours].filter(Boolean).join('\n'))}
+        <View style={{ borderTopWidth: 1, borderColor: colors.border }}>
+          {[['Category', label(d.category)], ['Payment methods', [d.lightning && 'Lightning', d.onchain && 'On-chain', d.nfc && 'NFC'].filter(Boolean).join(' · ')], ['Address', d.address], ['Website', d.website], ['Opening hours', d.hours]].filter(([, value]) => value).map(([name, value]) =>
+            <View key={name} style={{ paddingVertical: 14, gap: 6, borderBottomWidth: 1, borderColor: colors.border }}>
+              <Text style={{ color: colors.muted, fontSize: 12 }}>{name}</Text><Text selectable style={{ color: colors.primary, fontSize: 16 }}>{value}</Text>
+            </View>)}
+        </View>
         {button('Edit details', () => { setEditing(true); move('details'); })}
         {button('Continue to BTC Map sign-in', () => { setIssue(''); setAuth(true); }, true)}
       </>}
@@ -278,5 +300,5 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
 const styles = StyleSheet.create({
   content: { padding: 24, gap: 14 }, field: { gap: 6 }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   button: { minHeight: 46, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1, borderRadius: 8 },
-  title: { fontSize: 22, fontFamily: 'SpaceMono-Bold' }, map: { height: 245, borderRadius: 16 }, preview: { height: 150, borderRadius: 16 },
+  title: { fontSize: 22, fontFamily: 'SpaceMono-Bold' }, map: { height: 245, borderRadius: 0 }, preview: { height: 150, borderRadius: 0 },
 });
