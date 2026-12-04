@@ -1,7 +1,7 @@
 import React from 'react';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import ShopSubmissionScreen from '../../screens/ShopSubmissionScreen';
-import { emptyDraft, readShop, saveShop } from '../../services/shopSubmission';
+import { emptyDraft, readShopReceipts, readShop, saveShop } from '../../services/shopSubmission';
 
 const mockSetOptions = jest.fn();
 jest.mock('@react-navigation/native', () => ({ ...jest.requireActual('@react-navigation/native'), useIsFocused: () => true, useNavigation: () => ({ setOptions: mockSetOptions }) }));
@@ -66,4 +66,8 @@ it('walks an owner from a confirmed pin to a receipt without saving credentials'
   expect(await readShop(wallet)).toEqual({ step: 'review', outcome: 'received', id: 8, draft: {
     ...emptyDraft, pin, name: 'Corner Cafe', category: 'cafe', lightning: true,
   } });
+  fireEvent.press(view.getByText('Start another submission'));
+  expect(await view.findByText('Confirm location')).toBeTruthy();
+  expect((await readShop(wallet))?.draft.name).toBe('');
+  expect((await readShopReceipts(wallet))[0].id).toBe(8);
 });

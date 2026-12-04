@@ -4,7 +4,7 @@ const api = 'https://api.btcmap.org/v4';
 export type Pin = { latitude: number; longitude: number };
 export type ShopDraft = {
   pin: Pin | null; name: string; category: string; address: string; website: string;
-  hours: string; lightning: boolean; onchain: boolean;
+  hours: string; nfc?: boolean; lightning: boolean; onchain: boolean;
 };
 export type ShopRecord = { draft: ShopDraft; step: 'location' | 'details' | 'review'; outcome?: 'uncertain' | 'received'; id?: number };
 export const emptyDraft: ShopDraft = { pin: null, name: '', category: '', address: '', website: '', hours: '', lightning: false, onchain: false };
@@ -12,11 +12,11 @@ export const emptyDraft: ShopDraft = { pin: null, name: '', category: '', addres
 export function payload(d: ShopDraft) {
   if (!d.pin || !Number.isFinite(d.pin.latitude) || Math.abs(d.pin.latitude) > 90 ||
     !Number.isFinite(d.pin.longitude) || Math.abs(d.pin.longitude) > 180 ||
-    !d.name.trim() || !d.category.trim() || !(d.lightning || d.onchain)) throw new Error('Review your shop details.');
+    !d.name.trim() || !d.category.trim() || !(d.lightning || d.onchain || d.nfc)) throw new Error('Review your shop details.');
   return { lat: d.pin.latitude, lon: d.pin.longitude, name: d.name.trim(), category: d.category.trim(),
     extra_fields: Object.fromEntries(Object.entries({
       address: d.address.trim(), website: d.website.trim(), opening_hours: d.hours.trim(),
-      payment_methods: [d.onchain && 'onchain', d.lightning && 'lightning'].filter(Boolean).join(','),
+      payment_methods: [d.onchain && 'onchain', d.lightning && 'lightning', d.nfc && 'nfc'].filter(Boolean).join(','),
     }).filter(([, value]) => value)) };
 }
 
@@ -26,7 +26,7 @@ const key = (walletId: string) => '@btcMapShop:v1:' + walletId;
 const removed = new Set<string>();
 export function removeShop(walletId: string) {
   removed.add(walletId);
-  const write = writes.then(() => AsyncStorage.removeItem(key(walletId)));
+  const write = writes.then(() => AsyncStorage.multiRemove([key(walletId), key(walletId) + ':receipts']));
   writes = write.catch(() => {});
   return write;
 }
@@ -91,4 +91,19 @@ export function nearby(pin: Pin, lat: number, lon: number) {
   const north = (lat - pin.latitude) * 111320;
   const east = (((lon - pin.longitude + 540) % 360) - 180) * 111320 * Math.cos(pin.latitude * Math.PI / 180);
   return Math.hypot(north, east) <= 80;
+}
+
+export function archiveShop(walletId: string, record: ShopRecord) {
+  const write = writes.then(async () => {
+    const archiveKey = key(walletId) + ':receipts';
+    const receipts = JSON.parse(await AsyncStorage.getItem(archiveKey) || '[]') as ShopRecord[];
+    await AsyncStorage.setItem(archiveKey, JSON.stringify([...receipts, record]));
+  });
+  writes = write.catch(() => {});
+  return write;
+}
+
+export async function readShopReceipts(walletId: string): Promise<ShopRecord[]> {
+  await writes;
+  return JSON.parse(await AsyncStorage.getItem(key(walletId) + ':receipts') || '[]');
 }

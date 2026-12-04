@@ -4,7 +4,8 @@ import { Pressable, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useTheme } from '../contexts/ThemeContext';
 
-export function TerminalSearchInput({ label, value, onChangeText, onFocus, onBlur, compact = false }: {
+export function TerminalSearchInput({ label, value, onChangeText, onFocus, onBlur, compact = false, onSubmit }: {
+  onSubmit?: () => void;
   onBlur?: () => void;
   onFocus?: () => void;
   compact?: boolean;
@@ -16,8 +17,8 @@ export function TerminalSearchInput({ label, value, onChangeText, onFocus, onBlu
   return <View style={{ paddingHorizontal: 24, paddingTop: compact ? 0 : 8, paddingBottom: compact ? 4 : 8 }}>
     <StyledInput accessibilityLabel={label} placeholder={label} value={value} onChangeText={onChangeText}
       containerStyle={compact ? { height: 44 } : undefined}
-      onFocus={onFocus} onBlur={onBlur} autoCorrect={false} autoCapitalize="none" returnKeyType="search" maxLength={128}
-      rightElement={value ? <Pressable accessibilityRole="button" accessibilityLabel={`Clear ${label.toLowerCase()}`}
+      onSubmitEditing={onSubmit} onFocus={onFocus} onBlur={onBlur} autoCorrect={false} autoCapitalize="none" returnKeyType="search" maxLength={128}
+      rightElement={onSubmit ? <Pressable accessibilityRole="button" accessibilityLabel="Search address" onPress={onSubmit} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Feather name="search" size={18} color={theme.colors.muted} /></Pressable> : value ? <Pressable accessibilityRole="button" accessibilityLabel={`Clear ${label.toLowerCase()}`}
         onPress={() => onChangeText('')} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
         <Feather name="x" size={18} color={theme.colors.muted} />
       </Pressable> : <Feather name="search" size={18} color={theme.colors.muted} />}
