@@ -1,3 +1,4 @@
+import { removeShop } from '../services/shopSubmission';
 import { TerminalPaymentScan } from '../services/terminalPaymentScan';
 import React, { createContext, useContext, useState, useEffect, useRef, ReactNode, useCallback, useMemo } from 'react';
 import 'react-native-get-random-values';
@@ -108,6 +109,7 @@ async function finishWalletRemoval(network: string, activeKey: string, requested
         await removeTerminalRefunds(id, network);
         await removeTerminalSales(id, network);
         await removeTerminalItems(id, network);
+        if (network !== 'Testnet' && network !== 'testnet') await removeShop(id);
         await clearTerminalReceiptBranding(id, network);
         await clearTerminalReportPresets(id, network);
         await clearTerminalReceiptTemplates(id, network);

@@ -110,6 +110,7 @@ export type TabParamList = {
 };
 
 export type RootStackParamList = {
+  ShopSubmission: { walletId: string; pin?: { latitude: number; longitude: number } };
   MainTabs: { screen?: string; onboarding?: true } | undefined;
   Terminal: undefined;
   AuthCheck: undefined;

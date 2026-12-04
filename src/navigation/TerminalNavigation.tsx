@@ -1,3 +1,4 @@
+import { IS_TESTNET } from '../constants/network';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useEffect } from 'react';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
@@ -16,7 +17,7 @@ type Navigation = NativeStackNavigationProp<RootStackParamList>;
 // Terminal covers the tabs through the stack instead of destroying them.
 // Returning preserves the native tab controller, scroll position and queries.
 export function MainRoot() {
-  const { mode } = useWalletMode();
+  const { mode, cashierState } = useWalletMode();
   const activeWallet = useActiveWallet();
   const navigation = useNavigation<Navigation>();
   const focused = useIsFocused();
@@ -25,7 +26,12 @@ export function MainRoot() {
       navigation.navigate('Terminal');
     }
   }, [focused, mode, activeWallet?.id, activeWallet?.type, navigation]);
-  return <TabNavigator />;
+  return <TabNavigator onAddShop={activeWallet && activeWallet.type !== 'watch-only' && cashierState === 'off' && !IS_TESTNET
+    ? region => navigation.navigate('ShopSubmission', {
+        walletId: activeWallet.id,
+        pin: region.latitudeDelta < 1 ? { latitude: region.latitude, longitude: region.longitude } : undefined,
+      })
+    : undefined} />;
 }
 
 export function TerminalRoute() {

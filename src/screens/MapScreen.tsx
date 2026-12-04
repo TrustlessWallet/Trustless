@@ -28,7 +28,7 @@ const getBounds = (region: Region): [number, number, number, number] => [
 
 const getZoomLevel = (region: Region): number => Math.max(0, Math.round(Math.log(360 / region.longitudeDelta) / Math.LN2));
 
-export default function MapScreen() {
+export default function MapScreen({ onAddShop }: { onAddShop?: (region: Region) => void } = {}) {
   const { theme } = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
 
@@ -359,6 +359,12 @@ export default function MapScreen() {
         )}
 
         <View style={styles.fabContainer} pointerEvents={controlsBlocked ? 'none' : 'box-none'}>
+          {onAddShop && <TouchableOpacity style={styles.fab} accessibilityRole="button" accessibilityLabel="Add your shop to BTC Map"
+            disabled={controlsBlocked} onPress={() => onAddShop(regionRef.current)}>
+            <GlassView width={52} height={52} shape="circle" fallbackColor={theme.colors.surface} interactive={!controlsBlocked}>
+              <MaterialIcons name="add-business" size={23} color={theme.colors.primary} />
+            </GlassView>
+          </TouchableOpacity>}
           <TouchableOpacity
             style={styles.fab}
             accessibilityRole="button"
