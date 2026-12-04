@@ -389,7 +389,7 @@ const WalletScreen = () => {
             setIsScanningNfc(false);
             finish_nfc_scanning();
         }
-    }, [isScanningNfc, navigation, resetNfcVisuals]);
+    }, [isScanningNfc, navigation, resetNfcVisuals, appNotice.show, appNotice.dismiss]);
 
     const handleSendPressIn = useCallback(() => {
         if (isLightningMode) {
@@ -533,7 +533,7 @@ const WalletScreen = () => {
                 setIsManualRefreshing(false);
             }
         }
-    }, [isLightningMode, isFocused, triggerRefresh, refetchTxs, isWalletSwitching]);
+    }, [isLightningMode, isFocused, triggerRefresh, refetchTxs, isWalletSwitching, appNotice.show, appNotice.dismiss]);
 
 
     const toggleMode = () => {

@@ -1,5 +1,6 @@
 import React from 'react';
 import { AccessibilityInfo, AppState, Keyboard, StyleSheet, View } from 'react-native';
+import type { AppStateStatus } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { NavigationContext } from '@react-navigation/native';
 import { AppNotice, useAppNotice } from '../../components/AppNotice';
@@ -70,7 +71,7 @@ it('clears on navigation blur and rejects callbacks from before returning', asyn
 });
 
 it('preserves a request through a native share dialog but clears it on backgrounding', async () => {
-  let change!: (state: string) => void;
+  let change!: (state: AppStateStatus) => void;
   jest.spyOn(AppState, 'addEventListener').mockImplementation((_event, callback) => { change = callback; return { remove: jest.fn() }; });
   const view = render(<Harness />);
   const show = notice.show;
@@ -98,7 +99,11 @@ it('announces feedback and leaves it available until dismissed with a screen rea
 
 it('measures keyboard overlap within the local sheet without applying it twice', async () => {
   const keyboardEvents: Record<string, (event: any) => void> = {};
-  jest.spyOn(Keyboard, 'addListener').mockImplementation((event, callback) => { keyboardEvents[event] = callback; return { remove: jest.fn() }; });
+  const addKeyboardListener = Keyboard.addListener.bind(Keyboard);
+  jest.spyOn(Keyboard, 'addListener').mockImplementation((event, callback) => {
+    keyboardEvents[event] = callback;
+    return addKeyboardListener(event, callback);
+  });
   let hostBottom = 800;
   const view = render(<AppNotice message="Try again" dismiss={jest.fn()} />);
   view.getByTestId('app-notice-host').parent!.instance.measureInWindow.mockImplementation((callback: (...args: number[]) => void) => callback(0, 100, 390, hostBottom - 100));

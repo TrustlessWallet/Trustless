@@ -112,7 +112,7 @@ const TransactionHistoryScreen = () => {
     } finally {
       if (epoch === epochRef.current) { refreshRef.current = false; setRefreshing(false); }
     }
-  }, [mode, refetchOnchainTransactions, triggerRefresh]);
+  }, [mode, refetchOnchainTransactions, triggerRefresh, appNotice.show, appNotice.dismiss]);
 
   const loadMore = async () => {
     if (moreRef.current || refreshRef.current || !hasMoreLightningTransactions) return;
