@@ -1,3 +1,4 @@
+import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useEffect, useMemo } from 'react';
 import { View, StyleSheet, TouchableOpacity, Alert, ActivityIndicator, ScrollView, TextInput, Keyboard } from 'react-native';
 import { Text } from '../components/StyledText';
@@ -118,6 +119,7 @@ const SendScreen = () => {
         payLightningInvoice,
         estimateLightningFee
     } = useWallet();
+  const appNotice = useAppNotice(activeWallet?.id ?? 'no-wallet');
 
     const isWatchOnly = activeWallet?.type === 'watch-only';
 
@@ -441,6 +443,7 @@ const SendScreen = () => {
     };
 
     const handleConfirmPress = async () => {
+    appNotice.dismiss();
         const trimmedRecipient = recipientAddress.trim();
         if (!validateBitcoinAddress(trimmedRecipient)) {
             Alert.alert('Invalid address', 'Please enter a valid bitcoin address.');
@@ -579,7 +582,7 @@ const SendScreen = () => {
             completeNavigation();
         } catch (err) {
             setLoading(false);
-            Alert.alert('Error', err instanceof Error ? err.message : 'Failed to prepare transaction.');
+            appNotice.show('Couldn’t prepare this transaction. Check your connection and try again.');
         }
     };
 
@@ -662,7 +665,7 @@ const SendScreen = () => {
     const displayBalance = mode === 'lightning' ? lightningBalance : balance;
 
     return (
-        <ScrollView
+        <View style={{ flex: 1 }}><ScrollView
             ref={scrollViewRef}
             style={styles.container}
             contentContainerStyle={[styles.scrollContent, { paddingBottom }]}
@@ -911,7 +914,7 @@ const SendScreen = () => {
                     </TouchableOpacity>
                 </>
             )}
-        </ScrollView>
+        </ScrollView>{appNotice.pill}</View>
     );
 };
 

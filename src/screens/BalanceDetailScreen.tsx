@@ -1,10 +1,10 @@
+import { useAppNotice } from '../components/AppNotice';
 import React, { useMemo, useState, useRef, useEffect } from 'react';
 import {
   View,
   StyleSheet,
   TouchableOpacity,
   Linking,
-  Alert,
   TextInput,
   Platform,
   FlatList,
@@ -37,6 +37,7 @@ const BalanceDetailScreen = () => {
   const navigation = useNavigation<NavigationProp>();
   const isFocused = useIsFocused();
   const { activeWallet, getUtxoLabel, updateUtxoLabel } = useWallet();
+  const appNotice = useAppNotice(activeWallet?.id ?? 'no-wallet');
 
   // Same address-selection logic used by SendScreen and CoinControlScreen —
   // sharing this formula means all three hit the same react-query cache entry.
@@ -129,7 +130,7 @@ const BalanceDetailScreen = () => {
 
   const handleOpenExplorer = (txid: string) => {
     const url = `${EXPLORER_UI_URL}/tx/${txid}`;
-    Linking.openURL(url).catch(() => Alert.alert("Error", "Could not open block explorer."));
+    Linking.openURL(url).catch(() => appNotice.show("Couldn’t open the block explorer. Try again."));
   };
 
   const startEditing = (utxo: UTXO, currentLabel: string) => {
@@ -219,7 +220,7 @@ const BalanceDetailScreen = () => {
   };
 
   return (
-    <View style={styles.container}>
+    <View style={{ flex: 1 }}><View style={styles.container}>
       <FlatList
         ref={flatListRef}
         data={sortedUtxos}
@@ -250,7 +251,7 @@ const BalanceDetailScreen = () => {
           </View>
         }
       />
-    </View>
+    </View>{appNotice.pill}</View>
   );
 };
 

@@ -1,3 +1,4 @@
+import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { View, StyleSheet, TouchableOpacity, Alert, TextInput, TouchableWithoutFeedback, Keyboard } from 'react-native';
 import { Text } from '../components/StyledText';
@@ -13,6 +14,7 @@ type navigation_prop = NativeStackNavigationProp<RootStackParamList, 'WalletOpti
 type route_prop_type = RouteProp<RootStackParamList, 'WalletOptions'>;
 
 const WalletOptionsScreen = () => {
+  const appNotice = useAppNotice();
     const navigation = useNavigation<navigation_prop>();
     const route = useRoute<route_prop_type>();
     const focused = useIsFocused();
@@ -69,10 +71,11 @@ const WalletOptionsScreen = () => {
                     text: "Remove",
                     style: "destructive",
                     onPress: async () => {
+    appNotice.dismiss();
                         try {
                             await remove_wallet(wallet.id);
                         } catch (error) {
-                            Alert.alert("Error", error instanceof Error ? error.message : "Could not remove wallet.");
+                            appNotice.show("Couldn’t remove this wallet. Try again.");
                         }
                     },
                 },
@@ -80,10 +83,10 @@ const WalletOptionsScreen = () => {
         );
     };
 
-    if (!wallet) return <View style={styles.container} />;
+    if (!wallet) return <View style={{ flex: 1 }}><View style={styles.container} />{appNotice.pill}</View>;
 
     return (
-        <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+        <View style={{ flex: 1 }}><TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
             <View style={styles.container}>
                 <View style={styles.header}>
                     <View style={styles.header_content}>
@@ -150,7 +153,7 @@ const WalletOptionsScreen = () => {
                     </View>
                 </View>
             </View>
-        </TouchableWithoutFeedback>
+        </TouchableWithoutFeedback>{appNotice.pill}</View>
     );
 };
 

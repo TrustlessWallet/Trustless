@@ -1,5 +1,6 @@
+import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { View, StyleSheet, ActivityIndicator, TouchableOpacity, Linking, Alert, ScrollView, TextInput, Clipboard, Share } from 'react-native';
+import { View, StyleSheet, ActivityIndicator, TouchableOpacity, Linking, ScrollView, TextInput, Clipboard, Share } from 'react-native';
 import { Text } from '../components/StyledText';
 import { Feather } from '@expo/vector-icons';
 import { useNavigation, useRoute, RouteProp, useIsFocused } from '@react-navigation/native';
@@ -31,7 +32,7 @@ const formatBalance = (sats: number) => {
   }).format(btc).replace(/,/g, ' ');
 };
 
-const AddressDetailsContent = () => {
+const AddressDetailsContent = ({ appNotice }: { appNotice: ReturnType<typeof useAppNotice> }) => {
   const navigation = useNavigation<NavigationProp>();
   const route = useRoute<RoutePropType>();
   const isFocused = useIsFocused();
@@ -142,18 +143,19 @@ const AddressDetailsContent = () => {
   };
 
   const on_share = async () => {
+    appNotice.dismiss();
     if (address) {
       try {
         await Share.share({ message: address });
       } catch (error) {
-        Alert.alert('Error', 'Could not share the address.');
+        appNotice.show("Couldn’t share this address. Try again.");
       }
     }
   };
 
   const handleOpenExplorer = () => {
     const url = `${EXPLORER_UI_URL}/address/${address}`;
-    Linking.openURL(url).catch(() => Alert.alert("Error", "Could not open block explorer."));
+    Linking.openURL(url).catch(() => appNotice.show("Couldn’t open the block explorer. Try again."));
   };
 
   const resourceError = (label: string, retry: () => void, hasData: boolean, isFetching: boolean) => (
@@ -639,7 +641,8 @@ const getStyles = (theme: Theme, isDark: boolean) => StyleSheet.create({
 const AddressDetailsScreen = () => {
   const route = useRoute<RoutePropType>();
   const { activeWallet } = useWallet();
-  return <AddressDetailsContent key={JSON.stringify([NETWORK_NAME, activeWallet?.id, route.params.address])} />;
+  const appNotice = useAppNotice(JSON.stringify([NETWORK_NAME, activeWallet?.id, route.params.address]));
+  return <View style={{ flex: 1 }}><AddressDetailsContent appNotice={appNotice} key={JSON.stringify([NETWORK_NAME, activeWallet?.id, route.params.address])} />{appNotice.pill}</View>;
 };
 
 export default AddressDetailsScreen;

@@ -17,7 +17,7 @@ jest.mock('@react-navigation/bottom-tabs/unstable', () => ({
     },
   }),
 }));
-jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
+jest.mock('@react-navigation/native', () => ({ ...jest.requireActual('@react-navigation/native'), useIsFocused: () => true }));
 jest.mock('../../contexts/ThemeContext', () => ({
   useTheme: () => ({ theme: { colors: { background: '#000', primary: '#fff', muted: '#888' } } }),
 }));

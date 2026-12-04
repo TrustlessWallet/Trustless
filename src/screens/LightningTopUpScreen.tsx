@@ -1,3 +1,4 @@
+import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
     View,
@@ -40,6 +41,7 @@ export const LightningTopUpScreen: React.FC = () => {
         incrementChangeIndex,
         triggerRefresh
     } = useWallet();
+  const appNotice = useAppNotice(activeWallet?.id ?? 'no-wallet');
 
     const onchainBalance = useMemo(() => {
         if (!activeWallet) return 0;
@@ -68,6 +70,7 @@ export const LightningTopUpScreen: React.FC = () => {
         setSwapAddress('');
         setLoadingData(true);
         const initData = async () => {
+    appNotice.dismiss();
             try {
                 if (!isLightningInitialized) return;
 
@@ -86,7 +89,7 @@ export const LightningTopUpScreen: React.FC = () => {
             } catch (err: any) {
                 if (cancelled) return;
                 console.error("[Breez Node UI] Init error:", err);
-                Alert.alert("Initialization error", err.message || "Failed to connect to lightning node parameters.");
+                appNotice.show("Couldn’t connect to Lightning. Try again.");
                 navigation.goBack();
             } finally {
                 if (!cancelled) setLoadingData(false);
@@ -283,10 +286,10 @@ export const LightningTopUpScreen: React.FC = () => {
 
     if (loadingData || !feeOptions) {
         return (
-            <SafeAreaView style={styles.centered} edges={['bottom', 'left', 'right']}>
+            <View style={{ flex: 1 }}><SafeAreaView style={styles.centered} edges={['bottom', 'left', 'right']}>
                 <ActivityIndicator size="large" color={theme.colors.bitcoin} />
                 <Text style={styles.loadingText}>Synchronizing with Lightning Node...</Text>
-            </SafeAreaView>
+            </SafeAreaView>{appNotice.pill}</View>
         );
     }
 
@@ -295,7 +298,7 @@ export const LightningTopUpScreen: React.FC = () => {
     const canReview = amountStr.length > 0 && !localValidationErr && swapAddress && parseInt(amountStr, 10) >= minRequired;
 
     return (
-        <SafeAreaView style={styles.container} edges={['bottom', 'left', 'right']}>
+        <View style={{ flex: 1 }}><SafeAreaView style={styles.container} edges={['bottom', 'left', 'right']}>
             <View style={{ flex: 1 }}>
                 <ScrollView
                     ref={scrollViewRef}
@@ -459,7 +462,7 @@ export const LightningTopUpScreen: React.FC = () => {
 
                 </ScrollView>
             </View>
-        </SafeAreaView>
+        </SafeAreaView>{appNotice.pill}</View>
     );
 };
 

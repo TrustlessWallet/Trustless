@@ -1,3 +1,4 @@
+import { useAppNotice } from '../components/AppNotice';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, Keyboard, Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
@@ -28,6 +29,7 @@ const safeRemaining = (sale: TerminalSale, attempts: TerminalRefundAttempt[]): n
 };
 
 export default function TerminalRefundScreen({ sale, attempts, onClose, visible = true }: Props) {
+  const appNotice = useAppNotice(`${sale.request.walletId}:${sale.request.id}`, visible);
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const { activeWallet, isLightningInitialized, prepareTerminalRefund, sendTerminalRefund, verifyTerminalRefund } = useWallet();
@@ -76,6 +78,7 @@ export default function TerminalRefundScreen({ sale, attempts, onClose, visible 
   }, [remaining, phase]);
 
   const pasteInvoice = async () => {
+    appNotice.dismiss();
     if (!visible || phase !== 'form' || busy.current) return;
     const revision = ++pasteContext.current.revision;
     const isCurrent = () => current(scope) && !busy.current && pasteContext.current.phase === 'form' &&
@@ -83,7 +86,7 @@ export default function TerminalRefundScreen({ sale, attempts, onClose, visible 
     try {
       const value = (await Clipboard.getStringAsync()).trim();
       if (value && isCurrent()) { setInvoice(value); setOutcome(''); }
-    } catch { if (isCurrent()) setError('Couldn’t paste the invoice.'); }
+    } catch { if (isCurrent()) appNotice.show('Couldn’t paste the invoice. Try again.'); }
   };
 
   const review = async () => {
@@ -148,6 +151,7 @@ export default function TerminalRefundScreen({ sale, attempts, onClose, visible 
   };
 
   const checkAttempt = async (attempt: TerminalRefundAttempt) => {
+    appNotice.dismiss();
     if (busy.current) return;
     if (!isLightningInitialized || activeWallet?.id !== sale.request.walletId) { setError('Open this wallet and connect to Lightning to check the refund.'); return; }
     const captured = scope;
@@ -161,13 +165,13 @@ export default function TerminalRefundScreen({ sale, attempts, onClose, visible 
         setLocalAttempt(updated);
         setOutcome(updated.status === 'complete' ? 'Refund sent' : updated.status === 'failed' ? 'Refund failed' : '');
       }
-      if (current(captured) && result.status === 'unknown') setError('No matching refund found yet. Check again later.');
+      if (current(captured) && result.status === 'unknown') appNotice.show('No matching refund found yet. Check again later.');
     } catch {
-      if (current(captured)) setError('Couldn’t check this refund. Try again later.');
+      if (current(captured)) appNotice.show('Couldn’t check this refund. Try again later.');
     } finally { busy.current = false; if (current(captured)) setCheckingId(null); }
   };
 
-  return <><View style={styles.root}>
+  return <View style={{ flex: 1 }}><><View style={styles.root}>
     <TerminalSheetHeader title="Refund" closeLabel="Close refund" disabled={scannerScope !== null} onClose={onClose} />
     <ScrollView style={{ flex: 1 }} ref={scrollViewRef} contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 20, paddingBottom }} showsVerticalScrollIndicator={false}>
       <View style={styles.heading}><Text style={styles.subtitle}>Original sale · {sats(sale.request.amountSats)}</Text></View>
@@ -212,7 +216,7 @@ export default function TerminalRefundScreen({ sale, attempts, onClose, visible 
       if (!/^ln(bc|tb)[a-z0-9]+$/i.test(normalized)) { setError('Scan a BOLT11 Lightning invoice from the customer.'); return; }
       ++pasteContext.current.revision; setInvoice(normalized); setOutcome(''); setError('');
     }} /> : null}</View>
-  </Modal></>;
+  </Modal></>{appNotice.pill}</View>;
 }
 
 function makeStyles(colors: { background: string; primary: string; inversePrimary: string; surface: string; border: string; muted: string; bitcoin: string }) {

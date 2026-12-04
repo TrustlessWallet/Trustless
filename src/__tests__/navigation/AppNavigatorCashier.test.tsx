@@ -54,7 +54,7 @@ jest.mock('../../screens/LightningTopUpScreen', () => ({ LightningTopUpScreen: (
 jest.mock('../../screens/UnilateralExitScreen', () => ({ UnilateralExitScreen: () => null }));
 jest.mock('../../screens/WithdrawToOnchainScreen', () => ({ WithdrawToOnchainScreen: () => null }));
 jest.mock('../../screens/TransactionHistoryScreen', () => () => null);
-jest.mock('@react-navigation/native', () => ({
+jest.mock('@react-navigation/native', () => ({ ...jest.requireActual('@react-navigation/native'),
   NavigationContainer: ({ children, onReady, initialState }: { children: React.ReactNode; onReady?: () => void; initialState?: unknown }) => {
     const React = require('react');
     React.useEffect(() => { onReady?.(); }, [onReady]);

@@ -9,7 +9,7 @@ import ShowMnemonicScreen from '../../screens/ShowMnemonicScreen';
 import ShowMnemonicQRScreen from '../../screens/ShowMnemonicQRScreen';
 
 let mockRouteParams = { mnemonic: 'abandon ability able about above absent absorb abstract absurd abuse access accident', mode: 'backup', walletId: undefined as string | undefined };
-jest.mock('@react-navigation/native', () => ({
+jest.mock('@react-navigation/native', () => ({ ...jest.requireActual('@react-navigation/native'),
     useNavigation: jest.fn(),
     useRoute: () => ({ params: mockRouteParams }),
 }));

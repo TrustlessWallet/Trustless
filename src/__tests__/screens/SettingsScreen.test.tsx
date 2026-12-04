@@ -14,7 +14,7 @@ import { TX_BIOMETRIC_CONFIRM_KEY } from '../../services/authState';
 // toggles are tested against the exact same logic authenticate_transaction_action()
 // uses at tx time - that's what the stale-switch bug was about.
 
-jest.mock('@react-navigation/native', () => ({
+jest.mock('@react-navigation/native', () => ({ ...jest.requireActual('@react-navigation/native'),
     useNavigation: jest.fn(),
     useIsFocused: jest.fn(() => true),
 }));

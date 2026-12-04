@@ -1,5 +1,6 @@
+import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { View, StyleSheet, TouchableOpacity, ActivityIndicator, Alert, AppState } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ActivityIndicator, AppState } from 'react-native';
 import { Text } from '../components/StyledText';
 import SmallNativeSheetOutline from '../components/SmallNativeSheetOutline';
 import { Feather } from '@expo/vector-icons';
@@ -20,6 +21,7 @@ type route_prop_type = RouteProp<RootStackParamList, 'BackupDisclaimer'>;
 const BIOMETRICS_ENABLED_KEY = '@biometricsEnabled';
 
 const BackupDisclaimerScreen = () => {
+  const appNotice = useAppNotice();
     const navigation = useNavigation<navigation_prop>();
     const route = useRoute<route_prop_type>();
     const { walletId } = route.params;
@@ -88,6 +90,7 @@ const BackupDisclaimerScreen = () => {
     };
 
     const authenticate_and_fetch = async (destination: string) => {
+    appNotice.dismiss();
         const id = ++request_id.current;
         if (destination === 'ShowMnemonic') set_is_loading_phrase(true);
         else set_is_loading_qr(true);
@@ -114,10 +117,10 @@ const BackupDisclaimerScreen = () => {
             if (mnemonic) {
                 navigation.navigate(destination, { mnemonic, mode: 'backup', walletId });
             } else {
-                Alert.alert("Error", "Could not retrieve recovery phrase for this wallet.");
+                appNotice.show("Couldn’t load your recovery phrase. Try again.");
             }
         } catch (error) {
-            if (is_current(id)) Alert.alert("Error", "An error occurred during authentication.");
+            if (is_current(id)) appNotice.show("Couldn’t verify your identity. Try again.");
         } finally {
             if (mounted.current && request_id.current === id) {
                 set_is_loading_phrase(false);
@@ -128,7 +131,7 @@ const BackupDisclaimerScreen = () => {
 
     const busy = is_loading_phrase || is_loading_qr;
     return (
-        <View style={styles.container}>
+        <View style={{ flex: 1 }}><View style={styles.container}>
             <Text style={styles.instruction}>Write down your recovery phrase in private.</Text>
             <Text style={styles.warning}>Anyone with the words or QR code can spend your bitcoin.</Text>
             {([
@@ -146,7 +149,7 @@ const BackupDisclaimerScreen = () => {
                 </TouchableOpacity>
             ))}
             <SmallNativeSheetOutline />
-        </View>
+        </View>{appNotice.pill}</View>
     );
 };
 

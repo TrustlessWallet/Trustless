@@ -5,7 +5,7 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import { useWallet } from '../../contexts/WalletContext';
 import AddressBookScreen from '../../screens/AddressBookScreen';
 
-jest.mock('@react-navigation/native', () => ({ useNavigation: jest.fn(), useRoute: jest.fn(), CommonActions: { setParams: jest.fn() } }));
+jest.mock('@react-navigation/native', () => ({ ...jest.requireActual('@react-navigation/native'), useNavigation: jest.fn(), useRoute: jest.fn(), CommonActions: { setParams: jest.fn() } }));
 jest.mock('../../contexts/WalletContext', () => ({ useWallet: jest.fn() }));
 jest.mock('../../contexts/ThemeContext', () => ({ useTheme: () => ({ isDark: true, theme: { colors: { background: '#000', surface: '#222', primary: '#fff', inversePrimary: '#000', border: '#333', muted: '#888', bitcoin: '#f90' } } }) }));
 jest.mock('@expo/vector-icons', () => ({ Feather: 'Feather' }));

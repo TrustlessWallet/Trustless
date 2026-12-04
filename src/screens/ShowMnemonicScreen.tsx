@@ -1,5 +1,6 @@
+import { useAppNotice } from '../components/AppNotice';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, StyleSheet, TouchableOpacity, Alert, ScrollView } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
 import { Text } from '../components/StyledText';
 import { Feather } from '@expo/vector-icons';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
@@ -12,6 +13,7 @@ import { confirmWalletBackup } from '../services/firstLaunchWallet';
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'ShowMnemonic'>;
 type RoutePropType = RouteProp<RootStackParamList, 'ShowMnemonic'>;
 const ShowMnemonicScreen = () => {
+  const appNotice = useAppNotice();
     const navigation = useNavigation<NavigationProp>();
     const route = useRoute<RoutePropType>();
     const { mnemonic, mode, walletId, name } = route.params;
@@ -28,13 +30,14 @@ const ShowMnemonicScreen = () => {
         setConfirming(false);
     }), [navigation]);
     const handleContinue = async () => {
+    appNotice.dismiss();
         if (confirmingRef.current || navigation.isFocused?.() === false) return;
         confirmingRef.current = true;
         setConfirming(true);
         if (isBackupMode) {
             if (walletId) {
                 try { await confirmWalletBackup(NETWORK_NAME, walletId); }
-                catch { Alert.alert('Backup confirmation failed', 'Please try again.'); confirmingRef.current = false; setConfirming(false); return; }
+                catch { appNotice.show("Couldn’t save your backup confirmation. Try again."); confirmingRef.current = false; setConfirming(false); return; }
             }
             if (navigation.isFocused?.() !== false) navigation.popToTop();
         } else {
@@ -44,7 +47,7 @@ const ShowMnemonicScreen = () => {
     const firstColumnWords = words.slice(0, Math.ceil(wordCount / 2));
     const secondColumnWords = words.slice(Math.ceil(wordCount / 2));
     return (
-        <ScrollView contentContainerStyle={styles.container}>
+        <View style={{ flex: 1 }}><ScrollView contentContainerStyle={styles.container}>
             <Text style={styles.warning}>
                 Write down all {wordCount} words in order. Keep your copy private.
             </Text>
@@ -75,7 +78,7 @@ const ShowMnemonicScreen = () => {
                     </Text>
                 </View>
             </TouchableOpacity>
-        </ScrollView>
+        </ScrollView>{appNotice.pill}</View>
     );
 };
 const getStyles = (theme: Theme) => StyleSheet.create({

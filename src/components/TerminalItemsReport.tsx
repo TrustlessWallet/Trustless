@@ -15,7 +15,7 @@ import {
 } from '../services/terminalItemPerformance';
 
 export type PreparedItemReport = { identity: string; reportKey: string; token: string; items: TerminalItemPerformanceRow[]; nextSeq: number | null; totalCount: number; paidWithoutItems: number };
-type Props = { walletId: string; network: TerminalNetwork; scope: string; range: TerminalRange; visible: boolean; revision: number; listHeader: React.ReactNode; selection?: { unit: ItemUnit | null; sort: ItemSort }; onSelectionChange?: (value: { unit: ItemUnit | null; sort: ItemSort }) => void; exportSelection?: { period: SalesPeriod; day: Date; customRange?: CustomSalesDateRange }; renderSheetHeader?: (exportButton: React.ReactNode) => React.ReactNode; prepared?: PreparedItemReport | null; onPreparedConsumed?: () => void };
+type Props = { onNotice?: (message: string) => void; walletId: string; network: TerminalNetwork; scope: string; range: TerminalRange; visible: boolean; revision: number; listHeader: React.ReactNode; selection?: { unit: ItemUnit | null; sort: ItemSort }; onSelectionChange?: (value: { unit: ItemUnit | null; sort: ItemSort }) => void; exportSelection?: { period: SalesPeriod; day: Date; customRange?: CustomSalesDateRange }; renderSheetHeader?: (exportButton: React.ReactNode) => React.ReactNode; prepared?: PreparedItemReport | null; onPreparedConsumed?: () => void };
 type State = {
   identity: string; reportKey: string; items: TerminalItemPerformanceRow[]; nextSeq: number | null;
   totalCount: number; paidWithoutItems: number; loading: boolean; refreshing: boolean; error: boolean; pageLoading: boolean; pageError: boolean;
@@ -23,7 +23,7 @@ type State = {
 const units: { value: ItemUnit | null; title: string }[] = [{ value: null, title: 'All currencies' }, { value: 'USD', title: 'USD' }, { value: 'EUR', title: 'EUR' }, { value: 'CHF', title: 'CHF' }, { value: 'sats', title: 'sats' }];
 const quantityText = (value: bigint) => value.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 
-export default function TerminalItemsReport({ walletId, network, scope, range, visible, revision, listHeader, exportSelection, renderSheetHeader, selection, onSelectionChange, prepared, onPreparedConsumed }: Props) {
+export default function TerminalItemsReport({ onNotice, walletId, network, scope, range, visible, revision, listHeader, exportSelection, renderSheetHeader, selection, onSelectionChange, prepared, onPreparedConsumed }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme.colors), [theme]);
   const insets = useSafeAreaInsets();
@@ -63,7 +63,11 @@ export default function TerminalItemsReport({ walletId, network, scope, range, v
     try {
       await exportTerminalItemsCsv({ walletId, network, ...exportSelection, unit, sort, isCurrent });
     } catch (error) {
-      if (isCurrent()) setExportState({ epoch, busy: false, error: error instanceof Error && error.message === 'Sharing unavailable on this device.' ? error.message : 'Couldn’t export items. Try again.' });
+      if (isCurrent()) {
+        const message = error instanceof Error && error.message === 'Sharing unavailable on this device.' ? error.message : 'Couldn’t export item sales. Try again.';
+        if (onNotice) onNotice(message);
+        setExportState({ epoch, busy: false, error: onNotice ? '' : message });
+      }
     } finally {
       if (exportBusy.current === epoch) exportBusy.current = null;
       if (isCurrent()) setExportState(previous => ({ ...previous, busy: false }));

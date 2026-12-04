@@ -1,5 +1,6 @@
+import { useAppNotice } from '../components/AppNotice';
 import React, { useMemo, useRef, useState } from 'react';
-import { View, StyleSheet, TouchableOpacity, Alert, ScrollView } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
 import { Text } from '../components/StyledText';
 import { Feather } from '@expo/vector-icons';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
@@ -14,6 +15,7 @@ type navigation_prop = NativeStackNavigationProp<any>;
 type route_prop_type = RouteProp<any>;
 
 const ShowMnemonicQRScreen = () => {
+  const appNotice = useAppNotice();
     const navigation = useNavigation<navigation_prop>();
     const route = useRoute<route_prop_type>();
     const { mnemonic, mode, walletId } = route.params as any;
@@ -24,13 +26,14 @@ const ShowMnemonicQRScreen = () => {
     const styles = useMemo(() => get_styles(theme, isDark), [theme, isDark]); 
 
     const handle_continue = async () => {
+    appNotice.dismiss();
         if (confirming_ref.current || navigation.isFocused?.() === false) return;
         confirming_ref.current = true;
         set_confirming(true);
         if (is_backup_mode) {
             if (walletId) {
                 try { await confirmWalletBackup(NETWORK_NAME, walletId); }
-                catch { Alert.alert('Backup confirmation failed', 'Please try again.'); confirming_ref.current = false; set_confirming(false); return; }
+                catch { appNotice.show("Couldn’t save your backup confirmation. Try again."); confirming_ref.current = false; set_confirming(false); return; }
             }
             if (navigation.isFocused?.() !== false) navigation.popToTop();
         } else {
@@ -39,11 +42,11 @@ const ShowMnemonicQRScreen = () => {
     };
 
     return (
-        <ScrollView contentContainerStyle={styles.container}>
+        <View style={{ flex: 1 }}><ScrollView contentContainerStyle={styles.container}>
             <Text style={styles.warning}>
                 This code contains your recovery phrase. Scan it only on a device you trust.
             </Text>
-            
+
             <View style={styles.qr_wrapper}>
                 <WalletQRCode value={mnemonic} />
             </View>
@@ -60,7 +63,7 @@ const ShowMnemonicQRScreen = () => {
                     </Text>
                 </View>
             </TouchableOpacity>
-        </ScrollView>
+        </ScrollView>{appNotice.pill}</View>
     );
 };
 

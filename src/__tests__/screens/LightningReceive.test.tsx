@@ -4,7 +4,7 @@ import ReceiveScreen from '../../screens/ReceiveScreen';
 import { useWallet } from '../../contexts/WalletContext';
 
 jest.mock('../../contexts/WalletContext', () => ({ useWallet: jest.fn() }));
-jest.mock('@react-navigation/native', () => ({
+jest.mock('@react-navigation/native', () => ({ ...jest.requireActual('@react-navigation/native'),
     useNavigation: () => ({ setOptions: jest.fn(), goBack: jest.fn() }),
     useRoute: () => ({ params: { mode: 'lightning' } }), useIsFocused: () => true,
 }));

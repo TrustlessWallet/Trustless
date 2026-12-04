@@ -1,5 +1,6 @@
+import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useMemo, useEffect } from 'react';
-import { View, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
+import { View, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { Text } from '../components/StyledText';
 import * as Clipboard from 'expo-clipboard';
 import QRCode from 'react-native-qrcode-svg';
@@ -13,6 +14,7 @@ const LIGHTNING_DONATION_ADDRESS = 'trustless@pay.hd-apps.com';
 const QR_SIZE = 220;
 
 const SupportScreen = () => {
+  const appNotice = useAppNotice();
   const { theme, isDark } = useTheme();
   const styles = useMemo(() => getStyles(theme, isDark), [theme, isDark]);
   const [copied, setCopied] = useState(false);
@@ -25,19 +27,20 @@ const SupportScreen = () => {
     return () => clearTimeout(timer);
   }, [copied]);
   const copyToClipboard = async () => {
+    appNotice.dismiss();
     try {
       await Clipboard.setStringAsync(donationAddress);
       setCopied(true);
-    } catch { Alert.alert('Unable to copy', 'Please select and copy the address below.'); }
+    } catch { appNotice.show("Couldn’t copy the address. Select it to copy manually."); }
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content} bounces={false}>
+    <View style={{ flex: 1 }}><ScrollView style={styles.container} contentContainerStyle={styles.content} bounces={false}>
       <Text style={styles.heading}>Ways to support us</Text>
       <Text style={styles.introText}>
         Trustless is a free, open-source project. Here is how you can help:
       </Text>
-      
+
       <View style={styles.listContainer}>
         <View style={styles.bulletItem}>
           <Text style={styles.bulletPoint}>1.</Text>
@@ -90,7 +93,7 @@ const SupportScreen = () => {
             color={theme.colors.primary} 
           />
         </TouchableOpacity>
-        
+
         <TouchableOpacity onPress={copyToClipboard}>
             {method === 'lightning'
               ? <Text selectable style={styles.lightningAddressText}>
@@ -107,7 +110,7 @@ const SupportScreen = () => {
           <Text style={styles.actionButtonText}>{copied ? 'Copied!' : 'Copy address'}</Text>
         </TouchableOpacity>
       </View>
-    </ScrollView>
+    </ScrollView>{appNotice.pill}</View>
   );
 };
 

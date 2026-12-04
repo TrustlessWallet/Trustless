@@ -1,3 +1,4 @@
+import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { View, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, Alert, TextInput, TouchableWithoutFeedback, Keyboard, SafeAreaView } from 'react-native';
 import { Text } from '../components/StyledText';
@@ -14,6 +15,7 @@ type NavProp = NativeStackNavigationProp<RootStackParamList, 'AddressBook'>;
 type RoutePropType = RouteProp<RootStackParamList, 'AddressBook'>;
 
 const AddressBookScreen = () => {
+  const appNotice = useAppNotice();
   const navigation = useNavigation<NavProp>();
   const route = useRoute<RoutePropType>();
   const { returnScreen } = route.params || {}; 
@@ -40,11 +42,11 @@ const AddressBookScreen = () => {
     if (editingAddressId) {
       handleEndEditing();
     }
-    
+
     if (returnScreen) {
         const state = navigation.getState();
         const previousRoute = state.routes[state.index - 1];
-        
+
         if (previousRoute && previousRoute.name === returnScreen) {
              navigation.dispatch({
                 ...CommonActions.setParams({ selectedAddress: address }),
@@ -76,10 +78,11 @@ const AddressBookScreen = () => {
           text: "Delete",
           style: "destructive",
           onPress: async () => {
+    appNotice.dismiss();
             try {
               await removeSavedAddress(item.id);
             } catch (error) {
-              Alert.alert("Error", "Could not delete address.");
+              appNotice.show("Couldn’t delete this address. Try again.");
             }
           }
         }
@@ -93,11 +96,12 @@ const AddressBookScreen = () => {
   };
 
   const handleEndEditing = async () => {
+    appNotice.dismiss();
     if (!editingAddressId) return;
     try {
       await updateSavedAddressName(editingAddressId, editingName.trim());
     } catch (error) {
-      Alert.alert("Error", "Could not update name.");
+      appNotice.show("Couldn’t save the name. Try again.");
     }
     setEditingAddressId(null);
   };
@@ -148,7 +152,7 @@ const AddressBookScreen = () => {
   };
 
   return (
-    <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+    <View style={{ flex: 1 }}><TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
       <SafeAreaView style={styles.container}>
         {loadingSavedAddresses ? (
           <View style={styles.loadingContainer}>
@@ -177,7 +181,7 @@ const AddressBookScreen = () => {
             </TouchableOpacity>
         </View>
       </SafeAreaView>
-    </TouchableWithoutFeedback>
+    </TouchableWithoutFeedback>{appNotice.pill}</View>
   );
 };
 

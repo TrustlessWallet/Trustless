@@ -8,7 +8,7 @@ import { loadExit } from '../../services/exitStorage';
 afterEach(() => { jest.restoreAllMocks(); jest.useRealTimers(); });
 
 jest.mock('@react-navigation/elements', () => ({ useHeaderHeight: () => 58 }));
-jest.mock('@react-navigation/native', () => ({
+jest.mock('@react-navigation/native', () => ({ ...jest.requireActual('@react-navigation/native'),
     useNavigation: () => ({}), useIsFocused: () => true,
 }));
 jest.mock('../../contexts/WalletContext', () => {

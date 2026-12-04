@@ -4,7 +4,7 @@ import { fireEvent, render } from '@testing-library/react-native';
 import TerminalSheetHeader, { TerminalSheetInteractionContext } from '../../screens/TerminalSheetHeader';
 import { GlassView } from '../../components/GlassView';
 let mockFocused = true;
-jest.mock('@react-navigation/native', () => ({ useIsFocused: () => mockFocused }));
+jest.mock('@react-navigation/native', () => ({ ...jest.requireActual('@react-navigation/native'), useIsFocused: () => mockFocused }));
 jest.mock('../../contexts/ThemeContext', () => ({ useTheme: () => ({ isDark: true, theme: { colors: { surface: '#222', background: '#000', primary: '#fff', border: '#333' } } }) }));
 jest.mock('../../components/GlassView', () => ({ GlassView: ({ children }: any) => children }));
 jest.mock('@expo/vector-icons', () => ({ Feather: () => null }));

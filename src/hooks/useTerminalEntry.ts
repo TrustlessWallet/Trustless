@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert } from 'react-native';
 import { NETWORK_NAME } from '../constants/network';
 import { warmTerminalItems } from '../services/terminalItems';
 
 const CATALOG_WARMUP_BUDGET_MS = 120;
 
 type Wallet = { id: string; type: string } | null;
-export function useTerminalEntry(wallet: Wallet, changing: boolean, setMode: (mode: 'terminal') => Promise<void>, focused = true) {
+export function useTerminalEntry(wallet: Wallet, changing: boolean, setMode: (mode: 'terminal') => Promise<void>, focused = true, onError?: (message: string) => void) {
   const [preparing, setPreparing] = useState(false);
   const current = useRef({ walletId: wallet?.id, type: wallet?.type, focused, epoch: 0 });
   if (current.current.walletId !== wallet?.id || current.current.type !== wallet?.type || current.current.focused !== focused) {
@@ -33,7 +32,7 @@ export function useTerminalEntry(wallet: Wallet, changing: boolean, setMode: (mo
         new Promise<void>(resolve => { timeout = setTimeout(resolve, CATALOG_WARMUP_BUDGET_MS); }),
       ]);
       if (isCurrent()) await setMode('terminal');
-    } catch { if (isCurrent()) Alert.alert('Could not open terminal', 'Please retry.'); }
+    } catch { if (isCurrent()) onError?.('Couldn’t open Terminal. Try again.'); }
     finally {
       if (timeout !== undefined) clearTimeout(timeout);
       if (flight.current === epoch) flight.current = null;

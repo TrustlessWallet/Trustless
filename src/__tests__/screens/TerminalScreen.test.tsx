@@ -208,7 +208,7 @@ it('locks the item draft during saving and preserves it for correction and retry
     fireEvent.press(view.getByLabelText('Save item'));
     expect(saving).toHaveBeenCalledTimes(1);
     await act(async () => { failSave(new Error('Storage temporarily unavailable')); });
-    expect(view.getByText('Storage temporarily unavailable')).toBeTruthy();
+    expect(view.getByText('Couldn’t save this item. Try again.')).toBeTruthy();
     expect(view.getByLabelText('Item name').props.value).toBe('Tea');
     expect(view.getByLabelText('Item price').props.value).toBe('250');
     expect(view.getByLabelText('Price in sats').props.accessibilityState.selected).toBe(true);
@@ -563,7 +563,7 @@ it.each([false, true])('holds the invoice sheet until durable close settles (cle
     expect(view.getByTestId('terminal-qr')).toBeTruthy();
     await act(async () => { finish(); });
     if (clearFails) {
-      await waitFor(() => expect(view.getByText('Could not end the saved request. Please retry.')).toBeTruthy());
+      await waitFor(() => expect(view.getByText('Couldn’t close this invoice. Try again.')).toBeTruthy());
       expect(view.getByTestId('terminal-qr')).toBeTruthy();
       expect(await AsyncStorage.getItem(activeKey)).not.toBeNull();
     } else {
@@ -609,7 +609,7 @@ it.each([false, true])('keeps a new wallet request intact when ending the old wa
     await act(async () => { finishOldClear(); });
     await waitFor(() => expect(view.getByTestId('terminal-qr')).toBeTruthy());
     expect(view.getByTestId('terminal-checkout-number').props.children).toBe('2 300');
-    expect(view.queryByText('Could not end the saved request. Please retry.')).toBeNull();
+    expect(view.queryByText('Couldn’t close this invoice. Try again.')).toBeNull();
     expect(await AsyncStorage.getItem(newKey)).not.toBeNull();
     expect(await AsyncStorage.getItem(oldKey)).toBe(clearFails ? JSON.stringify(oldRequest) : null);
   } finally { removeMock.mockImplementation(originalRemove); view.unmount(); }
@@ -658,11 +658,11 @@ it('restores a paid invoice and keeps its sale after guarded sheet closing', asy
   await act(async () => { finishShare(); });
   shareMock.mockRejectedValueOnce(new Error('Share unavailable'));
   fireEvent.press(resumed.getByRole('button', { name: 'Share PDF receipt' }));
-  await waitFor(() => expect(resumed.getByRole('alert')).toHaveTextContent('Couldn’t share the PDF receipt. Please try again.'));
+  await waitFor(() => expect(resumed.getByText('Couldn’t share the PDF receipt. Try again.')).toBeTruthy());
   fireEvent.press(resumed.getByRole('button', { name: 'Share PDF receipt' }));
   await waitFor(() => expect(shareMock).toHaveBeenCalledTimes(3));
   await waitFor(() => expect(resumed.getByRole('button', { name: 'Share PDF receipt' }).props.accessibilityState.busy).toBe(false));
-  expect(resumed.queryByRole('alert')).toBeNull();
+  expect(resumed.queryByText('Couldn’t share the PDF receipt. Try again.')).toBeNull();
   wakeHook.mockReset();
   fireEvent.press(resumed.getByRole('button', { name: 'New sale' }));
   await waitFor(() => expect(resumed.getByText('Generate invoice')).toBeTruthy());
