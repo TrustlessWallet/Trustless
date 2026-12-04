@@ -117,3 +117,19 @@ it('measures keyboard overlap within the local sheet without applying it twice',
   act(() => keyboardEvents.keyboardDidHide({}));
   expect(StyleSheet.flatten(view.getByTestId('app-notice-anchor').props.style).paddingLeft).toBe(24);
 });
+
+it('positions a newly opened notice above a keyboard that was already shown', async () => {
+  const events: Record<string, (event: any) => void> = {};
+  const original = Keyboard.addListener.bind(Keyboard);
+  jest.spyOn(Keyboard, 'addListener').mockImplementation((event, callback) => {
+    events[event] = callback;
+    return original(event, callback);
+  });
+  const view = render(<Harness />);
+  act(() => events.keyboardDidShow({ endCoordinates: { screenY: 500 } }));
+  await act(async () => notice.show('Enter an address'));
+  view.getByTestId('app-notice-host').parent!.instance.measureInWindow.mockImplementation(
+    (callback: (...args: number[]) => void) => callback(0, 100, 390, 700));
+  fireEvent(view.getByTestId('app-notice-host'), 'layout', { nativeEvent: { layout: { height: 700 } } });
+  expect(StyleSheet.flatten(view.getByTestId('app-notice-anchor').props.style).bottom).toBe(312);
+});
