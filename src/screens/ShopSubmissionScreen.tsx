@@ -1,3 +1,5 @@
+import AnimatedSuccess from '../components/AnimatedSuccess';
+import { TerminalSearchInput } from '../components/TerminalSearchInput';
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Animated, AppState, Keyboard, KeyboardAvoidingView, Linking, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
@@ -11,7 +13,7 @@ import { useAppNotice } from '../components/AppNotice';
 import GlassIconButton from '../components/GlassIconButton';
 import { useTheme } from '../contexts/ThemeContext';
 import { loadTerminalReceiptBranding } from '../services/terminalReceiptBranding';
-import { emptyDraft, nearby, nearbyPlaces, openShops, Pin, readShop, reviewTicket, saveShop, sendShop, ShopDraft, ShopRecord, signIn, signOut } from '../services/shopSubmission';
+import { archiveShop, emptyDraft, nearby, nearbyPlaces, openShops, Pin, readShopReceipts, readShop, reviewTicket, saveShop, sendShop, ShopDraft, ShopRecord, signIn, signOut } from '../services/shopSubmission';
 import TerminalSheetHeader from './TerminalSheetHeader';
 
 type Props = { walletId: string; initialPin?: Pin; onClose: () => void };
@@ -26,6 +28,7 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
   const focused = useIsFocused();
   const navigation = useNavigation();
   const notice = useAppNotice(walletId);
+  const [receipts, setReceipts] = useState<ShopRecord[]>([]);
   const [record, setRecord] = useState<ShopRecord>();
   const [loadError, setLoadError] = useState(false);
   const [reload, setReload] = useState(0);
@@ -62,6 +65,8 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
     async function load() {
       try {
         const saved = await readShop(walletId);
+        const history = await readShopReceipts(walletId);
+        if (!cancelled) setReceipts(history);
         const branding = saved ? null : await loadTerminalReceiptBranding(walletId, 'mainnet').catch(() => null);
         const value: ShopRecord = saved ?? { step: 'location', draft: { ...emptyDraft, pin: firstPin.current ?? null, name: branding?.name ?? '' } };
         if (!cancelled) { latest.current = value; setRecord(value); setLoadError(false); }
@@ -97,16 +102,18 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
   }
   function close() { if (!locked.current) { generation.current++; onClose(); } }
   function open(url: string) { void Linking.openURL(url).catch(() => notice.show('Couldn’t open this link.')); }
+  useEffect(() => { if (issue) notice.show(issue); }, [issue]);
   function button(title: string, press: () => void, primary = false, selected = false) {
     return <TouchableOpacity key={title} accessibilityRole="button" accessibilityState={{ disabled: busy, selected }} disabled={busy} onPress={press}
-      style={[styles.button, { borderColor: selected ? colors.bitcoin : colors.border, backgroundColor: primary ? colors.primary : colors.surface }]}>
-      <Text style={{ color: primary ? colors.inversePrimary : colors.primary }}>{selected ? '✓ ' : ''}{title}</Text>
+      style={[styles.button, primary && { minHeight: 56, borderRadius: 8 }, { borderColor: selected ? colors.bitcoin : colors.border, backgroundColor: primary ? colors.primary : colors.surface }]}>
+      {busy && primary && <ActivityIndicator style={{ position: 'absolute', left: 16 }} color={colors.inversePrimary} />}
+      <Text style={{ color: primary ? colors.inversePrimary : colors.primary, fontFamily: primary ? 'SpaceMono-Bold' : 'SpaceMono-Regular', fontSize: primary ? 16 : 14 }}>{title}</Text>
     </TouchableOpacity>;
   }
   function field(title: string, value: string, onChangeText: (s: string) => void, secure = false) {
     return <View style={styles.field}><Text style={{ color: colors.muted }}>{title}</Text>
       <StyledInput accessibilityLabel={title} value={value} editable={!busy} maxLength={secure ? 256 : 240} onChangeText={onChangeText}
-        autoCapitalize="none" autoCorrect={false} autoComplete="off" importantForAutofill="no" secureTextEntry={secure} /></View>;
+        autoFocus={title === 'Business category'} autoCapitalize="none" autoCorrect={false} autoComplete="off" importantForAutofill="no" secureTextEntry={secure} /></View>;
   }
   useEffect(() => {
     navigation.setOptions({ gestureEnabled: !busy });
@@ -213,15 +220,15 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
     else move(record?.step === 'review' ? 'details' : 'location');
   }
   const copy = (s: string) => <Text style={{ color: colors.muted, lineHeight: 22 }}>{s}</Text>;
-  return <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.background }}>
+  return <KeyboardAvoidingView behavior={Platform.OS === 'android' ? 'height' : undefined} style={{ flex: 1, backgroundColor: colors.background }}>
     <TerminalSheetHeader title={title} onClose={close} disabled={busy} closeLabel="Close shop submission" leading={back && !record?.outcome ?
       <GlassIconButton accessibilityLabel="Back" onPress={previous} disabled={busy}><Feather name="chevron-left" size={20} color={colors.primary} /></GlassIconButton> : undefined} />
-    <Animated.ScrollView style={{ opacity: transition, transform: [{ translateY: transition.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }} key={record?.outcome ?? (auth ? 'auth' : record?.step)} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}>
+    <Animated.ScrollView style={{ opacity: transition, transform: [{ translateY: transition.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }} key={record?.outcome ?? (auth ? 'auth' : record?.step)} automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}>
       {!record || !d ? loadError ? button('Retry loading draft', () => setReload(x => x + 1)) : <ActivityIndicator /> :
       record.outcome ? <>
-        <Feather name={record.outcome === 'received' ? 'check-circle' : 'help-circle'} size={36} color={colors.bitcoin} />
-        <Text style={[styles.title, { color: colors.primary }]}>{record.outcome === 'received' ? 'Submitted for review' : 'Delivery unconfirmed'}</Text>
+        {record.outcome === 'received' ? <View style={{ paddingVertical: 32 }}><AnimatedSuccess title="Submitted for review" /></View> : <View style={{ alignItems: 'center', paddingVertical: 32, gap: 16 }}><Feather name="help-circle" size={48} color={colors.muted} /><Text style={styles.title}>Delivery unconfirmed</Text></View>}
         {copy(record.outcome === 'received' ? `BTC Map received ${d.name}. Submission #${record.id}.` : 'The connection ended before confirmation. Your shop may already be in the review queue.')}
+        {record.outcome === 'received' && button('Start another submission', () => { void run(async () => { await archiveShop(walletId, record); setReceipts(previous => [...previous, record]); setAuth(false); setStatus(''); setTicket(''); setListed(undefined); setChecked(false); setMatches([]); await update({ draft: { ...emptyDraft }, step: 'location' }); }, 'Couldn’t save your previous submission.'); })}
         {button('Check submission', checkStatus, true)}{status ? copy(status) : null}
         {ticket ? button('View review ticket', () => open(ticket)) : null}
         {listed?.url ? button('View matching shop on map', () => open(listed.url!)) : button('View BTC Map', () => open('https://btcmap.org/map'))}
@@ -233,11 +240,12 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
         {button('Sign in and submit', () => void run(submit, 'Couldn’t save submission progress on this device.'), true)}
         {button('Create a BTC Map account', () => open('https://btcmap.org/signup'))}
       </> : record.step === 'location' ? <>
+        {receipts.length > 0 && <View style={{ padding: 16, borderRadius: 12, backgroundColor: colors.surface, gap: 8 }}><Text style={{ fontFamily: 'SpaceMono-Bold' }}>Previous submissions</Text>{receipts.map((receipt, index) => <Text key={index} style={{ color: colors.muted }}>{receipt.draft.name} · #{receipt.id}</Text>)}{copy('Starting a new form keeps your earlier submissions in BTC Map’s review queue.')}</View>}
         {copy('Tap the map at your entrance. Confirm the pin to check BTC Map for nearby shops.')}
-        {field('Search street and city', query, setQuery)}
-        <View style={styles.wrap}>{button('Find address', () => locate(true))}{button('Use my location', () => locate(false))}</View>
-        <MapView ref={map} style={styles.map} initialRegion={d.pin ? focusRegion(d.pin) : { latitude: 20, longitude: 0, latitudeDelta: 110, longitudeDelta: 110 }}
-          onPress={e => { if (!locked.current) setPin(e.nativeEvent.coordinate); }}>{d.pin && <Marker coordinate={d.pin} />}</MapView>
+        <View style={{ marginHorizontal: -24 }}><TerminalSearchInput label="Search street and city" value={query} onChangeText={setQuery} onSubmit={() => locate(true)} /></View>
+        <View style={styles.wrap}>{button('Use my location', () => locate(false))}</View>
+        <MapView ref={map} style={[styles.map, { borderWidth: 1, borderColor: colors.border }]} initialRegion={d.pin ? focusRegion(d.pin) : { latitude: 20, longitude: 0, latitudeDelta: 110, longitudeDelta: 110 }}
+          onPress={e => { if (!locked.current) setPin(e.nativeEvent.coordinate); }}>{d.pin && <Marker key={d.pin.latitude + ',' + d.pin.longitude} coordinate={d.pin} />}</MapView>
         {d.pin && copy(`${d.pin.latitude.toFixed(5)}, ${d.pin.longitude.toFixed(5)}`)}
         {matches.length > 0 && copy('Already here? Check these nearby places.')}
         {matches.map((m,i) => <View key={i}>{m.url ? button(m.name, () => open(m.url!)) : copy(m.name)}</View>)}
@@ -245,30 +253,30 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
       </> : record.step === 'details' ? <>
         {field('Public shop name', d.name, name => edit({ name }))}
         {copy('Business category')}<View style={styles.wrap}>{categories.map(c => button(label(c), () => { setCustom(false); edit({ category: c }); }, false, d.category === c))}
-          {button('Other', () => { setCustom(true); edit({ category: '' }); })}</View>
+          {button('Other', () => { setCustom(true); edit({ category: '' }); }, false, custom || (!!d.category && !categories.includes(d.category)))}</View>
         {(custom || (!!d.category && !categories.includes(d.category))) && field('Business category', d.category, category => edit({ category }))}
-        {copy('Payments accepted')}<View style={styles.wrap}>{button('Lightning', () => edit({ lightning: !d.lightning }), false, d.lightning)}{button('On-chain', () => edit({ onchain: !d.onchain }), false, d.onchain)}</View>
-        {button(extras ? 'Hide optional details' : 'Add address, website or hours', () => setExtras(!extras))}
+        {copy('Payments accepted')}<View style={styles.wrap}>{button('Lightning', () => edit({ lightning: !d.lightning }), false, d.lightning)}{button('NFC', () => edit({ nfc: !d.nfc }), false, !!d.nfc)}{button('On-chain', () => edit({ onchain: !d.onchain }), false, d.onchain)}</View>
+        <TouchableOpacity accessibilityRole="button" accessibilityState={{ expanded: extras }} onPress={() => setExtras(!extras)} style={{ borderTopWidth: 1, borderColor: colors.border, paddingVertical: 20, flexDirection: 'row', justifyContent: 'space-between' }}><View><Text style={{ fontFamily: 'SpaceMono-Bold' }}>More shop details</Text>{copy('Address, website and opening hours')}</View><Feather name={extras ? 'chevron-up' : 'chevron-down'} size={20} color={colors.primary} /></TouchableOpacity>
         {extras && <>{field('Street address (optional)', d.address, address => edit({ address }))}
         {field('Website (optional)', d.website, website => edit({ website }))}
         {field('Opening hours (optional)', d.hours, hours => edit({ hours }))}</>}
-        {button('Review shop', () => { if (!d.name.trim() || !d.category.trim() || !(d.lightning || d.onchain)) { setIssue('Add a name, category and at least one payment method.'); return; } setEditing(false); move('review'); }, true)}
+        {button('Review shop', () => { if (!d.name.trim() || !d.category.trim() || !(d.lightning || d.onchain || d.nfc)) { setIssue('Add a name, category and at least one payment method.'); return; } setEditing(false); move('review'); }, true)}
       </> : <>
         {copy('These details will be shared publicly with BTC Map for review.')}
-        {d.pin && <MapView style={styles.preview} initialRegion={focusRegion(d.pin)} scrollEnabled={false} zoomEnabled={false}><Marker coordinate={d.pin} /></MapView>}
+        {d.pin && <MapView style={[styles.preview, { borderWidth: 1, borderColor: colors.border }]} initialRegion={focusRegion(d.pin)} scrollEnabled={false} zoomEnabled={false}><Marker coordinate={d.pin} /></MapView>}
         {button('Edit location', () => { setEditing(true); move('location'); })}
         <Text style={[styles.title, { color: colors.primary }]}>{d.name}</Text>
-        {copy([label(d.category), [d.lightning && 'Lightning', d.onchain && 'On-chain'].filter(Boolean).join(' · '), d.address, d.website, d.hours].filter(Boolean).join('\n'))}
+        {copy([label(d.category), [d.lightning && 'Lightning', d.onchain && 'On-chain', d.nfc && 'NFC'].filter(Boolean).join(' · '), d.address, d.website, d.hours].filter(Boolean).join('\n'))}
         {button('Edit details', () => { setEditing(true); move('details'); })}
         {button('Continue to BTC Map sign-in', () => { setIssue(''); setAuth(true); }, true)}
       </>}
-      {busy && <ActivityIndicator accessibilityLabel="Working" color={colors.bitcoin} />}
-      {!!issue && <Text accessibilityLiveRegion="polite" style={{ color: colors.primary }}>{issue}</Text>}
+
+
     </Animated.ScrollView>{notice.pill}
   </KeyboardAvoidingView>;
 }
 const styles = StyleSheet.create({
   content: { padding: 24, gap: 14 }, field: { gap: 6 }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  button: { minHeight: 46, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: 12 },
+  button: { minHeight: 46, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1, borderRadius: 8 },
   title: { fontSize: 22, fontFamily: 'SpaceMono-Bold' }, map: { height: 245, borderRadius: 16 }, preview: { height: 150, borderRadius: 16 },
 });
