@@ -106,11 +106,12 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
   function close() { if (!locked.current) { generation.current++; onClose(); } }
   function open(url: string) { void Linking.openURL(url).catch(() => notice.show('Couldn’t open this link.')); }
   useEffect(() => { if (issue) notice.show(issue); }, [issue]);
-  function button(title: string, press: () => void, primary = false, selected = false) {
+  function button(title: string, press: () => void, primary = false, selected?: boolean) {
+    const compact = selected !== undefined;
     return <TouchableOpacity key={title} accessibilityRole="button" accessibilityState={{ disabled: busy, selected }} disabled={busy} onPress={press}
-      style={[styles.button, primary && { minHeight: 56, borderRadius: 8, borderWidth: 0 }, { borderColor: selected ? colors.bitcoin : colors.border, backgroundColor: primary ? colors.primary : colors.surface }]}>
+      style={[styles.button, !compact && { minHeight: 56 }, primary && { borderWidth: 0 }, { borderColor: selected ? colors.bitcoin : colors.border, backgroundColor: primary ? colors.primary : colors.surface }]}>
       {busy && primary && <ActivityIndicator style={{ position: 'absolute', left: 16 }} color={colors.inversePrimary} />}
-      <Text style={{ color: primary ? colors.inversePrimary : colors.primary, fontFamily: primary ? 'SpaceMono-Bold' : 'SpaceMono-Regular', fontSize: primary ? 16 : 14 }}>{title}</Text>
+      <Text style={{ color: primary ? colors.inversePrimary : colors.primary, fontFamily: compact ? 'SpaceMono-Regular' : 'SpaceMono-Bold', fontSize: compact ? 14 : 16 }}>{title}</Text>
     </TouchableOpacity>;
   }
   function field(title: string, value: string, onChangeText: (s: string) => void, secure = false) {
