@@ -1,5 +1,6 @@
+import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useMemo, useRef } from 'react';
-import { View, StyleSheet, TouchableOpacity, Alert, KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator, TextInput, Keyboard } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator, TextInput, Keyboard } from 'react-native';
 import { Text } from '../components/StyledText';
 import { StyledInput } from '../components/StyledInput';
 import { Feather } from '@expo/vector-icons';
@@ -16,6 +17,7 @@ import { confirmWalletBackup } from '../services/firstLaunchWallet';
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'VerifyMnemonic'>;
 type RoutePropType = RouteProp<RootStackParamList, 'VerifyMnemonic'>;
 const VerifyMnemonicScreen = () => {
+  const appNotice = useAppNotice();
     const navigation = useNavigation<NavigationProp>();
     const route = useRoute<RoutePropType>();
     const { mnemonic, name } = route.params;
@@ -41,6 +43,7 @@ const VerifyMnemonicScreen = () => {
     const [userInputs, setUserInputs] = useState<string[]>(Array(3).fill(''));
 
     const handleVerify = async () => {
+    appNotice.dismiss();
         if (busy.current) return;
         const isCorrect = wordsToVerify.every((wordIndex, i) => userInputs[i].trim().toLowerCase() === originalWords[wordIndex]);
         if (isCorrect) {
@@ -56,7 +59,7 @@ const VerifyMnemonicScreen = () => {
                 catch { /* The wallet remains usable; its backup reminder stays visible. */ }
                 navigation.navigate('WalletSetupSuccess', { kind: 'created' });
             } catch (error) {
-                Alert.alert("Error", "Could not save the wallet.");
+                appNotice.show("Couldn’t save this wallet. Try again.");
             } finally {
                 busy.current = false;
                 setLoading(false);
@@ -74,7 +77,7 @@ const VerifyMnemonicScreen = () => {
         setInvalid(previous => previous.filter(value => value !== index));
     };
     return (
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <View style={{ flex: 1 }}><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
             <ScrollView
                 style={styles.scrollView}
                 contentContainerStyle={styles.scrollContent}
@@ -120,7 +123,7 @@ const VerifyMnemonicScreen = () => {
                     )}
                 </TouchableOpacity>
             </View>
-        </KeyboardAvoidingView>
+        </KeyboardAvoidingView>{appNotice.pill}</View>
     );
 };
 const getStyles = (theme: Theme) => StyleSheet.create({

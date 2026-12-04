@@ -1,3 +1,4 @@
+import { useAppNotice } from '../components/AppNotice';
 import React, { useMemo, useRef, useState } from 'react';
 import {
     ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, ScrollView,
@@ -23,6 +24,7 @@ type Props = {
 };
 
 export default function WalletImportForm({ label, placeholder, hint, prepareImport, suggestionsFor }: Props) {
+  const appNotice = useAppNotice();
     const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
     const { addWallet } = useWallet();
     const { theme } = useTheme();
@@ -43,6 +45,7 @@ export default function WalletImportForm({ label, placeholder, hint, prepareImpo
     };
 
     const paste = async () => {
+    appNotice.dismiss();
         if (busy.current) return;
         const revision = ++inputRevision.current;
         const isCurrent = () => revision === inputRevision.current && !busy.current && navigation.isFocused();
@@ -50,9 +53,9 @@ export default function WalletImportForm({ label, placeholder, hint, prepareImpo
             const text = await Clipboard.getStringAsync();
             if (!isCurrent()) return;
             if (text.trim()) updateValue(text);
-            else setError('The clipboard is empty.');
+            else appNotice.show('The clipboard is empty.');
         } catch {
-            if (isCurrent()) setError('Could not paste. Try pasting directly into the field.');
+            if (isCurrent()) appNotice.show('Couldn’t paste. Touch and hold the field to paste manually.');
         }
     };
 
@@ -96,7 +99,7 @@ export default function WalletImportForm({ label, placeholder, hint, prepareImpo
 
     const disabled = loading || !value.trim();
     return (
-        <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <View style={{ flex: 1 }}><KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
             <ScrollView style={styles.container} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
                 <Text style={styles.label}>{label}</Text>
                 <StyledInput
@@ -146,7 +149,7 @@ export default function WalletImportForm({ label, placeholder, hint, prepareImpo
                     {loading ? <ActivityIndicator color={theme.colors.bitcoin} /> : <Text style={styles.buttonText}>Import wallet</Text>}
                 </TouchableOpacity>
             </View>
-        </KeyboardAvoidingView>
+        </KeyboardAvoidingView>{appNotice.pill}</View>
     );
 }
 

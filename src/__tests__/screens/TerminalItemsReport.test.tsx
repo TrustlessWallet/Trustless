@@ -137,9 +137,9 @@ it('exports the applied currency and sort, blocks duplicate taps and cancels whe
   await act(async () => { finish(); });
   exportTerminalItemsCsv.mockRejectedValueOnce(new Error('disk failed'));
   fireEvent.press(view.getByLabelText('Export item report'));
-  await waitFor(() => expect(view.getByText('Couldn’t export items. Try again.')).toBeTruthy());
+  await waitFor(() => expect(view.getByText('Couldn’t export item sales. Try again.')).toBeTruthy());
   view.rerender(<TerminalItemsReport {...props} visible={false} exportSelection={selection} renderSheetHeader={header} />);
-  expect(view.queryByText('Couldn’t export items. Try again.')).toBeNull();
+  expect(view.queryByText('Couldn’t export item sales. Try again.')).toBeNull();
 });
 
 it('invalidates hidden exports even after reopening and lets the new selection export immediately', async () => {

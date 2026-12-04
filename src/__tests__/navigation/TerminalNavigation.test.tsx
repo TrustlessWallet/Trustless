@@ -9,7 +9,7 @@ import { useIsFocused, useNavigation } from '@react-navigation/native';
 jest.mock('../../contexts/WalletModeContext', () => ({ useWalletMode: jest.fn() }));
 jest.mock('../../contexts/WalletContext', () => ({ useActiveWallet: jest.fn() }));
 jest.mock('../../contexts/ThemeContext', () => ({ useTheme: () => ({ theme: { colors: { background: '#fff', primary: '#000', muted: '#888', inversePrimary: '#fff', bitcoin: '#f90' } } }) }));
-jest.mock('@react-navigation/native', () => ({ useNavigation: jest.fn(), useIsFocused: jest.fn() }));
+jest.mock('@react-navigation/native', () => ({ ...jest.requireActual('@react-navigation/native'), useNavigation: jest.fn(), useIsFocused: jest.fn() }));
 const mockMount = jest.fn();
 const mockUnmount = jest.fn();
 jest.mock('../../navigation/TabNavigator', () => () => {
@@ -81,12 +81,11 @@ it('keeps cashier checkout in the restricted route and routes exit through owner
 });
 
 it('shows a failed owner unlock from checkout', async () => {
-  const alert = jest.spyOn(Alert, 'alert').mockImplementation(jest.fn());
+  const showError = jest.fn();
   (useWalletMode as jest.Mock).mockReturnValue({ cashierState: 'locked', cashierBusy: false, unlockCashier: jest.fn().mockRejectedValue(new Error('storage failed')), retryCashierLoad: jest.fn() });
   render(<CashierTerminalRoot />);
-  await act(async () => { await mockTerminalRender.mock.lastCall[0].onExit(); });
-  expect(alert).toHaveBeenCalledWith('Couldn’t unlock cashier mode', 'Please retry.');
-  alert.mockRestore();
+  await act(async () => { await mockTerminalRender.mock.lastCall[0].onExit(showError); });
+  expect(showError).toHaveBeenCalledWith('Couldn’t unlock cashier mode. Try again.');
 });
 
 it('shows owner unlock and retry instead of checkout for a missing or mismatched cashier wallet', async () => {

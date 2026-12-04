@@ -8,7 +8,7 @@ import { useNavigation } from '@react-navigation/native';
 import { useWallet } from '../../contexts/WalletContext';
 
 
-jest.mock('@react-navigation/native', () => ({
+jest.mock('@react-navigation/native', () => ({ ...jest.requireActual('@react-navigation/native'),
     useNavigation: jest.fn(),
     useIsFocused: jest.fn(() => true),
 }));

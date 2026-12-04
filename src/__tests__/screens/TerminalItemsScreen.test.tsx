@@ -8,7 +8,7 @@ import { FlatList, StyleSheet } from 'react-native';
 import TerminalItemsScreen from '../../screens/TerminalItemsScreen';
 import { deleteTerminalItem, getCachedTerminalItems, listTerminalItems } from '../../services/terminalItems';
 
-jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
+jest.mock('@react-navigation/native', () => ({ ...jest.requireActual('@react-navigation/native'), useIsFocused: () => true }));
 jest.mock('../../contexts/WalletContext', () => ({ useActiveWallet: () => ({ id: 'shop', type: 'standard' }) }));
 jest.mock('../../contexts/WalletModeContext', () => ({ useWalletMode: () => ({ cashierState: 'off' }) }));
 jest.mock('../../contexts/ThemeContext', () => ({ useTheme: () => ({ theme: { colors: { background: '#ffffff', primary: '#000', inversePrimary: '#fff', muted: '#888', border: '#ccc', bitcoin: '#f90' } } }) }));

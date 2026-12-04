@@ -16,7 +16,7 @@ jest.mock('expo-location', () => ({
   getCurrentPositionAsync: jest.fn(),
 }));
 
-jest.mock('@react-navigation/native', () => ({
+jest.mock('@react-navigation/native', () => ({ ...jest.requireActual('@react-navigation/native'),
   useIsFocused: jest.fn(),
 }));
 

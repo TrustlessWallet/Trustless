@@ -6,7 +6,7 @@ import ImportWatchOnlyScreen from '../../screens/ImportWatchOnlyScreen';
 import { useWallet } from '../../contexts/WalletContext';
 import { getStringAsync } from 'expo-clipboard';
 
-jest.mock('@react-navigation/native', () => ({ useNavigation: jest.fn() }));
+jest.mock('@react-navigation/native', () => ({ ...jest.requireActual('@react-navigation/native'), useNavigation: jest.fn() }));
 jest.mock('../../contexts/WalletContext', () => ({ useWallet: jest.fn() }));
 jest.mock('../../contexts/ThemeContext', () => ({
     useTheme: () => ({ theme: { colors: {}, LAYOUT: { radius: 8, inputHeight: 56 } } }),

@@ -17,7 +17,7 @@ jest.mock('react-native-keychain', () => ({
   ACCESSIBLE: { WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'device-only' },
 }));
 jest.mock('../../contexts/WalletContext', () => ({ useWallet: () => ({ retryBootstrap: mockBootstrap, completeOnboarding: mockComplete, loading: mockLoading, activeWallet: mockWallet }) }));
-jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ goBack: mockGoBack }), useIsFocused: () => mockFocused }));
+jest.mock('@react-navigation/native', () => ({ ...jest.requireActual('@react-navigation/native'), useNavigation: () => ({ goBack: mockGoBack }), useIsFocused: () => mockFocused }));
 jest.mock('../../contexts/ThemeContext', () => ({ useTheme: () => ({ theme: { colors: { background: '#fff', primary: '#000', inversePrimary: '#fff', bitcoin: '#f90', muted: '#888', border: '#ccc' } }, isDark: false }) }));
 jest.mock('@expo/vector-icons', () => ({ Feather: () => null }));
 jest.mock('react-native-qrcode-svg', () => () => null);

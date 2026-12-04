@@ -1,3 +1,4 @@
+import { useAppNotice } from '../components/AppNotice';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
@@ -26,6 +27,7 @@ function priceText(item?: TerminalItem) {
 }
 
 export default function TerminalItemEditorScreen({ walletId, network, preferredUnit, initialItem, onSaved, onClose }: Props) {
+  const appNotice = useAppNotice(`${network}:${walletId}`);
   const { theme } = useTheme();
   const activeWallet = useActiveWallet();
   const { cashierState } = useWalletMode();
@@ -55,6 +57,7 @@ export default function TerminalItemEditorScreen({ walletId, network, preferredU
 
   const proGate = useTerminalProGate({ allowed: focused && ownerAllowed, scope: `${network}:${walletId}:item-editor` });
   const save = async () => {
+    appNotice.dismiss();
     if (busyRef.current || !ownerCurrent()) return;
     let item: TerminalItem;
     try {
@@ -70,12 +73,13 @@ export default function TerminalItemEditorScreen({ walletId, network, preferredU
     } catch (failure) {
       if (ownerCurrent()) {
         if ((failure as { code?: string }).code === 'TERMINAL_ITEM_PRO_REQUIRED') proGate.openPro();
-        else setError((failure as Error).message || 'Couldn’t save item.');
+        else if ((failure as Error).message === 'Invalid item.') setError('Enter an item name and a valid price.');
+        else appNotice.show('Couldn’t save this item. Try again.');
       }
     } finally { busyRef.current = false; if (mounted.current) setBusy(false); }
   };
 
-  return <><View style={[styles.root, { backgroundColor: theme.colors.background }]}>
+  return <View style={{ flex: 1 }}><><View style={[styles.root, { backgroundColor: theme.colors.background }]}>
     <TerminalSheetHeader title={initialItem ? 'Edit item' : 'Add item'} closeLabel="Close item editor" disabled={busy} onClose={() => { if (!busyRef.current) onClose(); }} />
     {ownerAllowed ? <ScrollView ref={scrollViewRef} style={styles.scroll} contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, { paddingBottom }]}>
       <Text style={[styles.fieldLabel, { color: theme.colors.primary }]}>Name</Text>
@@ -86,7 +90,7 @@ export default function TerminalItemEditorScreen({ walletId, network, preferredU
       {error ? <Text style={[styles.message, { color: theme.colors.muted }]}>{error}</Text> : null}
       <TouchableOpacity accessibilityRole="button" accessibilityLabel="Save item" disabled={busy} onPress={() => { void save(); }} style={[styles.save, { backgroundColor: theme.colors.primary }]}>{busy ? <ActivityIndicator size="small" color={theme.colors.bitcoin} /> : <Text style={{ color: theme.colors.inversePrimary, fontFamily: 'SpaceMono-Bold' }}>Save item</Text>}</TouchableOpacity>
     </ScrollView> : <Text style={[styles.message, { color: theme.colors.muted, marginTop: insets.top + 110, marginHorizontal: 24 }]}>Owner access is required to edit items.</Text>}
-  </View>{proGate.proSheet}</>;
+  </View>{proGate.proSheet}</>{appNotice.pill}</View>;
 }
 
 const styles = StyleSheet.create({

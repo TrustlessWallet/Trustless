@@ -1,3 +1,4 @@
+import { useAppNotice } from '../components/AppNotice';
 import React, { useEffect } from 'react';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -44,6 +45,7 @@ export function TerminalRoute() {
     if (cashierState && cashierState !== 'off') return;
     void setMode('wallet').catch(error => {
       if (error instanceof Error && error.message === 'Cashier mode requires owner unlock.') return;
+      // This callback runs after the route leaves; its local pill is no longer visible.
       Alert.alert('Could not save wallet mode', 'Please retry.');
     });
   }), [navigation, setMode, cashierState]);
@@ -53,16 +55,16 @@ export function TerminalRoute() {
 // This route is mounted only in the restricted navigator. It has no parent
 // wallet tabs or privileged stack route to return to.
 export function CashierTerminalRoot() {
+  const notice = useAppNotice();
   const { cashierState, cashierBusy, unlockCashier, retryCashierLoad } = useWalletMode();
   const { theme } = useTheme();
   const focused = useIsFocused();
   const [error, setError] = React.useState('');
-  const unlock = async () => {
+  const unlock = async (showError = notice.show) => {
     setError('');
     try { await unlockCashier(); }
     catch {
-      if (cashierState === 'locked') Alert.alert('Couldn’t unlock cashier mode', 'Please retry.');
-      else setError('Couldn’t unlock cashier mode. Please retry.');
+      showError('Couldn’t unlock cashier mode. Try again.');
     }
   };
   const retry = async () => {
@@ -70,7 +72,7 @@ export function CashierTerminalRoot() {
     try { await retryCashierLoad(); }
     catch { setError('Cashier lock is unavailable. Please retry or authenticate to unlock.'); }
   };
-  if (cashierState === 'locked') return <TerminalScreen visible={focused} onExit={() => { void unlock(); }} />;
+  if (cashierState === 'locked') return <TerminalScreen visible={focused} onExit={showError => { void unlock(showError); }} />;
   return <View style={[cashierStyles.root, { backgroundColor: theme.colors.background }]}>
     <Text style={[cashierStyles.title, { color: theme.colors.primary }]}>Cashier mode locked</Text>
     <Text style={[cashierStyles.message, { color: theme.colors.muted }]}>This wallet can’t open the cashier terminal right now.</Text>

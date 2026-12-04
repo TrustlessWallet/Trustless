@@ -1,3 +1,4 @@
+import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { View, StyleSheet, Alert, TouchableOpacity, Animated } from 'react-native';
 import { Text } from '../components/StyledText';
@@ -19,6 +20,7 @@ type RouteParams = RouteProp<RootStackParamList, 'ImportPSBT'>;
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'ImportPSBT'>;
 
 const ImportPSBTScreen = () => {
+  const appNotice = useAppNotice();
     const navigation = useNavigation<NavigationProp>();
     const route = useRoute<RouteParams>();
     const isFocused = useIsFocused();
@@ -79,7 +81,7 @@ const ImportPSBTScreen = () => {
                         const decodedBuffer = ur.decodeCBOR();
                         psbtBase64 = Buffer.from(decodedBuffer).toString('base64');
                     } else {
-                        Alert.alert('Scan Error', 'Failed to decode animated QR.');
+                        appNotice.show("Couldn’t read this animated QR. Scan it again.");
                         setScanned(false);
                         return;
                     }
@@ -140,7 +142,7 @@ const ImportPSBTScreen = () => {
             }
         } catch (e) {
             if (!data.toLowerCase().startsWith('ur:')) {
-                Alert.alert("Invalid format", "The scanned QR code is not a valid PSBT.");
+                appNotice.show("This QR code isn’t a PSBT. Scan a signed transaction QR.");
                 setScanned(false);
             }
         }
@@ -148,12 +150,12 @@ const ImportPSBTScreen = () => {
 
     if (!permission?.granted) {
         return (
-            <View style={styles.centered}>
+            <View style={{ flex: 1 }}><View style={styles.centered}>
                 <Text style={{ color: theme.colors.primary }}>Camera permission is required.</Text>
                 <TouchableOpacity onPress={requestPermission} style={styles.permissionButton}>
                     <Text style={{ color: theme.colors.inversePrimary }}>Grant Permission</Text>
                 </TouchableOpacity>
-            </View>
+            </View>{appNotice.pill}</View>
         );
     }
 
@@ -173,7 +175,7 @@ const ImportPSBTScreen = () => {
     });
 
     return (
-        <View style={styles.container}>
+        <View style={{ flex: 1 }}><View style={styles.container}>
             {isFocused && (
                 <CameraView
                     style={StyleSheet.absoluteFill}
@@ -198,7 +200,7 @@ const ImportPSBTScreen = () => {
                     </Animated.View>
                 </View>
             </View>
-        </View>
+        </View>{appNotice.pill}</View>
     );
 };
 

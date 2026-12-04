@@ -1,5 +1,6 @@
+import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useMemo, useEffect } from 'react';
-import { View, StyleSheet, TouchableOpacity, Clipboard, Share, Alert, ScrollView } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Clipboard, Share, ScrollView } from 'react-native';
 import { Text } from '../components/StyledText';
 import QRCode from 'react-native-qrcode-svg';
 import { Feather, MaterialIcons } from '@expo/vector-icons';
@@ -24,6 +25,7 @@ const qr_size = 260;
 const bip32 = BIP32Factory(secp);
 
 const ShowPublicKeyScreen = () => {
+  const appNotice = useAppNotice();
     const route = useRoute<route_prop_type>();
     const { wallet_id } = route.params;
 
@@ -93,25 +95,26 @@ const ShowPublicKeyScreen = () => {
     };
 
     const on_share = async () => {
+    appNotice.dismiss();
         if (export_string) {
             try {
                 await Share.share({ message: export_string });
             } catch (error) {
-                Alert.alert("Error", "Could not share the public key.");
+                appNotice.show("Couldn’t share the public key. Try again.");
             }
         }
     };
 
     if (!wallet || !wallet.xpub) {
         return (
-            <View style={styles.centered_container}>
+            <View style={{ flex: 1 }}><View style={styles.centered_container}>
                 <Text style={styles.error_text}>Public key not available.</Text>
-            </View>
+            </View>{appNotice.pill}</View>
         );
     }
 
     return (
-        <ScrollView contentContainerStyle={styles.scroll_content} showsVerticalScrollIndicator={true} bounces={false}>
+        <View style={{ flex: 1 }}><ScrollView contentContainerStyle={styles.scroll_content} showsVerticalScrollIndicator={true} bounces={false}>
             <View style={styles.qr_container}>
                 <Text style={styles.description_text}>
                     This extended public key can be used to generate all your wallet's addresses.
@@ -164,7 +167,7 @@ const ShowPublicKeyScreen = () => {
                     <Text style={styles.action_button_text}>Share</Text>
                 </TouchableOpacity>
             </View>
-        </ScrollView>
+        </ScrollView>{appNotice.pill}</View>
     );
 };
 

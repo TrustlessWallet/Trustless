@@ -4,7 +4,7 @@ import { RefreshControl } from 'react-native';
 import TransactionHistoryScreen from '../../screens/TransactionHistoryScreen';
 import { useWallet } from '../../contexts/WalletContext';
 jest.mock('../../contexts/WalletContext', () => ({ useWallet: jest.fn() }));
-jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({}), useRoute: () => ({ params: { mode: 'lightning' } }), useIsFocused: () => true }));
+jest.mock('@react-navigation/native', () => ({ ...jest.requireActual('@react-navigation/native'), useNavigation: () => ({}), useRoute: () => ({ params: { mode: 'lightning' } }), useIsFocused: () => true }));
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: require('react-native').View, useSafeAreaInsets: () => ({ bottom: 0 }) }));
 jest.mock('../../contexts/ThemeContext', () => ({ useTheme: () => ({ theme: { colors: { primary: '#fff' } } }) }));
 jest.mock('@expo/vector-icons', () => ({ Feather: 'Feather' }));

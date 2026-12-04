@@ -1,5 +1,6 @@
+import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useMemo } from 'react';
-import { View, StyleSheet, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Text } from '../components/StyledText';
 import { Feather } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -16,7 +17,9 @@ import * as Clipboard from 'expo-clipboard';
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'AddSavedAddress'>;
 
 const AddSavedAddressScreen = () => {
+  const appNotice = useAppNotice();
   const [address, setAddress] = useState('');
+  const [addressError, setAddressError] = useState('');
   const [name, setName] = useState('');
   const [loading, setLoading] = useState(false);
   const { savedAddresses, addSavedAddress } = useWallet();
@@ -24,27 +27,31 @@ const AddSavedAddressScreen = () => {
   const styles = useMemo(() => getStyles(theme), [theme]);
   const navigation = useNavigation<NavigationProp>();
   const handlePasteFromClipboard = async () => {
-    const text = await Clipboard.getStringAsync();
-    if (text) {
-      setAddress(text);
-    }
+    appNotice.dismiss();
+    try {
+      const text = await Clipboard.getStringAsync();
+      if (text) { setAddress(text); setAddressError(''); }
+      else appNotice.show('The clipboard is empty.');
+    } catch { appNotice.show('Couldn’t paste. Touch and hold the field to paste manually.'); }
   };
 
   const handleSaveAddress = async () => {
+    appNotice.dismiss();
     const trimmedAddress = address.trim();
     if (!trimmedAddress) {
-      Alert.alert('Error', 'Please enter a Bitcoin address');
+      setAddressError('Enter a Bitcoin address.');
       return;
     }
     if (!validateBitcoinAddress(trimmedAddress)) {
-      Alert.alert('Error', 'Please enter a valid Bitcoin address');
+      setAddressError('Enter a valid Bitcoin address.');
       return;
     }
+    setAddressError('');
     setLoading(true);
     try {
       const existing = savedAddresses.find(a => a.address === trimmedAddress);
       if (existing) {
-        Alert.alert('Address Exists', 'This address is already in your list.');
+        appNotice.show("This address is already saved.");
         setLoading(false);
         return;
       }
@@ -57,7 +64,7 @@ const AddSavedAddressScreen = () => {
       navigation.goBack();
     } catch (error) {
       console.error('Error saving address:', error);
-      Alert.alert('Error', 'Could not save the address.');
+      appNotice.show("Couldn’t save this address. Try again.");
     } finally {
       setLoading(false);
     }
@@ -72,14 +79,14 @@ const AddSavedAddressScreen = () => {
   };
 
   return (
-    <View style={styles.container}>
+    <View style={{ flex: 1 }}><View style={styles.container}>
 
       <View style={styles.inputSpacing}>
         <Text style={styles.label}>Bitcoin address</Text>
         <StyledInput
           placeholder="Enter a Bitcoin address"
           value={address}
-          onChangeText={setAddress}
+          onChangeText={value => { setAddress(value); setAddressError(''); }}
           autoComplete="off"
           spellCheck={false}
           autoCapitalize="none"
@@ -105,6 +112,7 @@ const AddSavedAddressScreen = () => {
             </View>
           }
         />
+        {addressError ? <Text accessibilityRole="alert" style={{ color: theme.colors.error, fontSize: 13, marginTop: 8 }}>{addressError}</Text> : null}
         {!!address.trim() && (
           <AddressText
             style={styles.addressPreview}
@@ -138,7 +146,7 @@ const AddSavedAddressScreen = () => {
           </View>
         )}
       </TouchableOpacity>
-    </View>
+    </View>{appNotice.pill}</View>
   );
 };
 

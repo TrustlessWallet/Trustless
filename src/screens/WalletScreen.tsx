@@ -1,5 +1,6 @@
+import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useEffect, useMemo, useCallback, useRef, useContext } from 'react';
-import { View, StyleSheet, TouchableOpacity, ActivityIndicator, Animated, RefreshControl, Alert, Modal, Pressable, Vibration, Easing, useWindowDimensions, Platform } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ActivityIndicator, Animated, RefreshControl, Modal, Pressable, Vibration, Easing, useWindowDimensions, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { scanLightningInvoice, finish_nfc_scanning, NfcCancelledError, NfcUnsupportedError } from '../services/nfc';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -93,6 +94,7 @@ const WalletScreen = () => {
         lightningSyncing,
         isWalletSwitching
     } = useWallet();
+  const appNotice = useAppNotice(activeWallet?.id ?? 'no-wallet');
 
     const [hideBalance, setHideBalance] = useState(true);
     const [balancePreferenceReady, setBalancePreferenceReady] = useState(false);
@@ -319,6 +321,7 @@ const WalletScreen = () => {
         });
 
     const handleNfcPay = useCallback(async () => {
+    appNotice.dismiss();
         if (isScanningNfc) return;
 
         safeHaptic(Haptics.ImpactFeedbackStyle.Medium);
@@ -334,7 +337,7 @@ const WalletScreen = () => {
             const payload = await scanLightningInvoice();
 
             if (!payload) {
-                Alert.alert('Nothing found', 'The tag was read but had no payment data on it.');
+                appNotice.show("This NFC tag doesn’t contain payment details.");
                 return;
             }
 
@@ -378,15 +381,15 @@ const WalletScreen = () => {
         } catch (err) {
             if (err instanceof NfcCancelledError) {
             } else if (err instanceof NfcUnsupportedError) {
-                Alert.alert('NFC not available', 'This device doesn\'t support NFC.');
+                appNotice.show("This device doesn’t support NFC.");
             } else {
-                Alert.alert('Scan failed', 'Could not read the tag. Please try again.');
+                appNotice.show("Couldn’t read this NFC tag. Try again.");
             }
         } finally {
             setIsScanningNfc(false);
             finish_nfc_scanning();
         }
-    }, [isScanningNfc, navigation, resetNfcVisuals]);
+    }, [isScanningNfc, navigation, resetNfcVisuals, appNotice.show, appNotice.dismiss]);
 
     const handleSendPressIn = useCallback(() => {
         if (isLightningMode) {
@@ -503,6 +506,7 @@ const WalletScreen = () => {
     useEffect(() => { scrollY.setValue(0); }, [activeWallet?.id, scrollY]);
 
     const onRefresh = useCallback(async () => {
+    appNotice.dismiss();
         // Ignore refresh events caused by inset/layout changes or a tiny pull.
         const gesture = refreshDrag.current;
         refreshDrag.current = { armed: false, dragging: false, distance: 0, releasedAt: 0 };
@@ -522,14 +526,14 @@ const WalletScreen = () => {
             const failed = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
             if (failed) throw failed.reason;
         } catch (error) {
-            if (focusedRef.current && epoch === refreshEpoch.current) Alert.alert('Refresh failed', error instanceof Error ? error.message : 'Please try again.');
+            if (focusedRef.current && epoch === refreshEpoch.current) appNotice.show("Couldn’t refresh your wallet. Try again.");
         } finally {
             if (epoch === refreshEpoch.current) {
                 manualRefreshRef.current = false;
                 setIsManualRefreshing(false);
             }
         }
-    }, [isLightningMode, isFocused, triggerRefresh, refetchTxs, isWalletSwitching]);
+    }, [isLightningMode, isFocused, triggerRefresh, refetchTxs, isWalletSwitching, appNotice.show, appNotice.dismiss]);
 
 
     const toggleMode = () => {
@@ -639,7 +643,7 @@ const WalletScreen = () => {
         </Animated.View>
     );
 
-    const { openTerminal, busy: terminalChanging } = useTerminalEntry(activeWallet, modeChanging, setAppMode, isFocused);
+    const { openTerminal, busy: terminalChanging } = useTerminalEntry(activeWallet, modeChanging, setAppMode, isFocused, appNotice.show);
 
     const terminalEntryElement = showTerminal && activeWallet?.type !== 'watch-only' ? (
         <TouchableOpacity
@@ -658,12 +662,12 @@ const WalletScreen = () => {
     ) : <View style={styles.toggleTouchable} pointerEvents="none" />;
 
     if (walletLoading) {
-        return <View style={styles.centeredContainer}><ActivityIndicator size="large" color={theme.colors.bitcoin} /></View>;
+        return <View style={{ flex: 1 }}><View style={styles.centeredContainer}><ActivityIndicator size="large" color={theme.colors.bitcoin} /></View>{appNotice.pill}</View>;
     }
 
     if (!activeWallet) {
         return (
-            <SafeAreaView style={styles.container} edges={['right', 'left']}>
+            <View style={{ flex: 1 }}><SafeAreaView style={styles.container} edges={['right', 'left']}>
                 <View style={styles.emptyStateContainer}>
                     {bootstrapError && <TouchableOpacity style={styles.importButton} onPress={retryBootstrap}>
                         <Text style={styles.importButtonText}>{bootstrapError} Tap to retry.</Text>
@@ -684,12 +688,12 @@ const WalletScreen = () => {
                         </TouchableOpacity>
                     </View>
                 </View>
-            </SafeAreaView>
+            </SafeAreaView>{appNotice.pill}</View>
         );
     }
 
     return (
-        <SafeAreaView style={styles.container} edges={['right', 'left']}>
+        <View style={{ flex: 1 }}><SafeAreaView style={styles.container} edges={['right', 'left']}>
             <Animated.View
                 pointerEvents="none"
                 style={[
@@ -973,7 +977,7 @@ const WalletScreen = () => {
                     </View>
                 </GestureHandlerRootView>
             </Modal>
-        </SafeAreaView>
+        </SafeAreaView>{appNotice.pill}</View>
     );
 };
 

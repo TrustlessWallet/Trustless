@@ -7,7 +7,7 @@ let mockFocused = false;
 let mockLoading = false;
 let mockWallets: { id: string; name?: string }[] = [];
 
-jest.mock('@react-navigation/native', () => ({
+jest.mock('@react-navigation/native', () => ({ ...jest.requireActual('@react-navigation/native'),
   useNavigation: () => mockNavigation,
   useRoute: () => ({ params: { wallet_id: 'removed' } }),
   useIsFocused: () => mockFocused,

@@ -1,4 +1,5 @@
-import React, { useMemo } from 'react';
+import { useAppNotice } from '../components/AppNotice';
+import React, { useEffect, useMemo } from 'react';
 import { ActivityIndicator, FlatList, ScrollView, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
@@ -11,6 +12,7 @@ import TerminalSheetHeader from './TerminalSheetHeader';
 
 type Props = {
   error?: string;
+  errorId?: number;
   catalog: TerminalItem[];
   catalogPending?: boolean;
   onCreate?: () => void;
@@ -23,7 +25,9 @@ type Props = {
   onClose: () => void;
 };
 
-export default function TerminalQuickItemsScreen({ error = '', catalog, catalogPending, onCreate, onRetry, lines, unit, busy, onAdd, onRemoveOne, onClose }: Props) {
+export default function TerminalQuickItemsScreen({ error = '', errorId, catalog, catalogPending, onCreate, onRetry, lines, unit, busy, onAdd, onRemoveOne, onClose }: Props) {
+  const notice = useAppNotice();
+  useEffect(() => { if (error) notice.show(error); else notice.dismiss(); }, [error, errorId]);
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const { width, fontScale } = useWindowDimensions();
@@ -70,7 +74,7 @@ export default function TerminalQuickItemsScreen({ error = '', catalog, catalogP
         }}
       />}
     </View>
-    {error ? <View style={[styles.feedback, { paddingBottom: Math.max(12, insets.bottom) }]}><Text accessibilityRole="alert" allowFontScaling maxFontSizeMultiplier={2} style={[styles.feedbackText, { color: theme.colors.muted }]}>{error}</Text></View> : null}
+    {notice.pill}
     <SmallNativeSheetOutline />
   </View>;
 }

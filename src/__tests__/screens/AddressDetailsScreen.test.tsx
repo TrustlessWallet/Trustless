@@ -7,7 +7,7 @@ import { useWallet } from '../../contexts/WalletContext';
 import { useAddressDetails } from '../../hooks/useAddressDetails';
 import AddressDetailsScreen from '../../screens/AddressDetailsScreen';
 
-jest.mock('@react-navigation/native', () => ({ useNavigation: jest.fn(), useRoute: jest.fn(), useIsFocused: () => true }));
+jest.mock('@react-navigation/native', () => ({ ...jest.requireActual('@react-navigation/native'), useNavigation: jest.fn(), useRoute: jest.fn(), useIsFocused: () => true }));
 jest.mock('../../contexts/WalletContext', () => ({ useWallet: jest.fn() }));
 jest.mock('../../contexts/ThemeContext', () => ({ useTheme: () => ({ isDark: true, theme: { colors: { background: '#000', surface: '#222', primary: '#fff', border: '#333', muted: '#888', bitcoin: '#f90' } } }) }));
 jest.mock('../../hooks/useAddressDetails', () => ({ useAddressDetails: jest.fn() }));

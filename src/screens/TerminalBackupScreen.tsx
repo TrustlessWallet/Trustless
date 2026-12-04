@@ -1,3 +1,4 @@
+import { useAppNotice } from '../components/AppNotice';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Keyboard, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
@@ -19,6 +20,7 @@ const modes = { create: 'Create', check: 'Check', restore: 'Restore' } as const;
 type BackupMode = keyof typeof modes;
 type Props = { walletId: string; network: TerminalNetwork; onClose: () => void };
 export default function TerminalBackupScreen({ walletId, network, onClose }: Props) {
+  const appNotice = useAppNotice(`${network}:${walletId}`);
   const { theme } = useTheme(), activeWallet = useActiveWallet(), { cashierState } = useWalletMode();
   const focused = useIsFocused(), navigation = useNavigation(), insets = useSafeAreaInsets();
   const owner = focused && activeWallet?.id === walletId && activeWallet.type !== 'watch-only' && cashierState === 'off';
@@ -44,13 +46,18 @@ export default function TerminalBackupScreen({ walletId, network, onClose }: Pro
     if (busyRef.current || next === mode) return;
     clearPreview(); clearFile(); setMode(next); setPassword(''); setConfirmation(''); setError(''); Keyboard.dismiss();
   };
-  const run = async (operation: (isCurrent: () => boolean) => Promise<void>) => {
+  const run = async (operation: (isCurrent: () => boolean) => Promise<void>, transient = false) => {
+    appNotice.dismiss();
     if (!owner || !activeWallet?.xpub || busyRef.current) return;
     const epoch = context.current.epoch;
     const isCurrent = () => mounted.current && context.current.owner && context.current.epoch === epoch;
     busyRef.current = true; setBusy(true); setError(''); Keyboard.dismiss();
     try { await operation(isCurrent); }
-    catch (failure) { if (isCurrent()) setError(failure instanceof Error ? failure.message : 'Couldn’t complete the backup. Try again.'); }
+    catch (failure) { if (isCurrent()) {
+      const message = failure instanceof Error ? failure.message : '';
+      if (transient && !/password/i.test(message)) appNotice.show('Couldn’t create or share the backup. Try again.');
+      else setError(message || 'Couldn’t complete the backup. Try again.');
+    } }
     finally { busyRef.current = false; if (mounted.current) setBusy(false); }
   };
   const identity = { walletId, network, xpub: activeWallet?.xpub ?? '' };
@@ -73,7 +80,7 @@ export default function TerminalBackupScreen({ walletId, network, onClose }: Pro
       if (isCurrent()) await Sharing.shareAsync(backup.uri, { mimeType: 'application/octet-stream', dialogTitle: 'Save encrypted Terminal backup', UTI: 'public.data' });
       if (isCurrent()) { setPassword(''); setConfirmation(''); }
     } finally { removeTerminalBackupFile(backup.uri); }
-  });
+  }, true);
   const unlock = () => run(async isCurrent => {
     const unlocked = await inspectTerminalBackup(fileRef.current, identity, password, isCurrent);
     if (!isCurrent()) { await disposeTerminalBackup(unlocked); return; }
@@ -88,7 +95,7 @@ export default function TerminalBackupScreen({ walletId, network, onClose }: Pro
   const action = (label: string, disabled: boolean, onPress: () => void, secondary = false) => <TouchableOpacity accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: disabled || busy, busy }} disabled={disabled || busy} onPress={onPress} style={[styles.button, secondary && styles.secondary, (disabled || (busy && secondary)) && styles.disabled]}>
     {busy && !secondary ? <ActivityIndicator size="small" color={theme.colors.bitcoin} /> : <Text style={[styles.buttonText, secondary && styles.secondaryText]}>{label}</Text>}
   </TouchableOpacity>;
-  return <View style={styles.root}>
+  return <View style={{ flex: 1 }}><View style={styles.root}>
     <TerminalSheetHeader title="Backup" closeLabel="Close terminal backup" disabled={busy} onClose={() => { if (!busyRef.current) onClose(); }} />
     {!owner ? <Text style={styles.note}>Owner access is required.</Text> : <ScrollView style={styles.scroll} contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 28 }]}>
       <View style={styles.tabs}>{(['create', 'check', 'restore'] as const).map(value => <TouchableOpacity key={value} accessibilityRole="button" accessibilityLabel={`${modes[value]} backup tab`} accessibilityState={{ selected: mode === value, disabled: busy }} disabled={busy} onPress={() => selectMode(value)} style={[styles.tab, mode === value && styles.selected]}><Text style={[styles.tabText, mode === value && styles.selectedText]}>{modes[value]}</Text></TouchableOpacity>)}</View>
@@ -114,7 +121,7 @@ export default function TerminalBackupScreen({ walletId, network, onClose }: Pro
       </>}
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
     </ScrollView>}
-  </View>;
+  </View>{appNotice.pill}</View>;
 }
 function makeStyles(colors: { background: string; primary: string; muted: string; surface: string; border: string }) {
   return StyleSheet.create({

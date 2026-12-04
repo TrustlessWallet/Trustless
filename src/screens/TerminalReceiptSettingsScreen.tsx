@@ -1,3 +1,4 @@
+import { useAppNotice } from '../components/AppNotice';
 import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActionSheetIOS, ActivityIndicator, Alert, Image, Keyboard, Modal, Platform, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
@@ -24,6 +25,7 @@ type Props = { walletId: string; network: TerminalNetwork; onClose: () => void }
 const fields = [{ key: 'name', label: 'Business name', max: 80 }, { key: 'contact', label: 'Contact', max: 120 }, { key: 'footer', label: 'Footer', max: 160 }] as const;
 
 export default function TerminalReceiptSettingsScreen({ walletId, network, onClose }: Props) {
+  const appNotice = useAppNotice(`${network}:${walletId}`);
   const { theme, isDark } = useTheme();
   const activeWallet = useActiveWallet();
   const { cashierState } = useWalletMode();
@@ -52,6 +54,7 @@ export default function TerminalReceiptSettingsScreen({ walletId, network, onClo
   const libraryGeneration = useRef(0);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [naming, setNaming] = useState(false);
+  const templateNotice = useAppNotice(`${scope}:template`, naming && owner);
   const [templateName, setTemplateName] = useState('');
   const [loadedTemplateId, setLoadedTemplateId] = useState<string | null>(null);
   const [templateError, setTemplateError] = useState('');
@@ -120,6 +123,8 @@ export default function TerminalReceiptSettingsScreen({ walletId, network, onClo
     proGate.requirePro(() => applyTemplate(template));
   };
   const changeTemplate = async (operation: 'create' | 'replace' | 'delete', template?: TerminalReceiptTemplate) => {
+    const feedback = naming ? templateNotice : appNotice;
+    feedback.dismiss();
     if (!canEdit() || !libraryReady || (operation !== 'create' && !template)) return;
     if (operation !== 'delete' && pro.status !== 'pro') { Keyboard.dismiss(); proGate.openPro(); return; }
     const epoch = context.current.epoch;
@@ -137,6 +142,10 @@ export default function TerminalReceiptSettingsScreen({ walletId, network, onClo
     } catch (failure) {
       if (isCurrent()) {
         const message = failure instanceof Error ? failure.message : '';
+        if (!['Invalid receipt template name.', 'Standard is reserved for the default receipt.', 'Receipt template name already exists.', 'Receipt template limit reached.', 'Invalid receipt branding.'].includes(message)) {
+          feedback.show(operation === 'delete' ? 'Couldn’t delete this template. Try again.' : 'Couldn’t save this template. Try again.');
+          return;
+        }
         setTemplateError(message === 'Invalid receipt template name.' ? 'Use a name of 1–40 characters without control characters.'
           : message === 'Standard is reserved for the default receipt.' ? message
           : message === 'Receipt template name already exists.' ? 'A template with this name already exists.'
@@ -151,6 +160,7 @@ export default function TerminalReceiptSettingsScreen({ walletId, network, onClo
     Alert.alert('Delete template?', template.name, [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: () => { if (context.current.epoch === epoch) void changeTemplate('delete', template); } }]);
   };
   const chooseLogo = async () => {
+    appNotice.dismiss();
     if (!owner || !ready || busyRef.current || pickingRef.current) return;
     const epoch = context.current.epoch;
     const isCurrent = () => mounted.current && context.current.owner && context.current.epoch === epoch;
@@ -179,10 +189,11 @@ export default function TerminalReceiptSettingsScreen({ walletId, network, onClo
       const logo = await importTerminalReceiptLogo(picked.assets[0].uri, isCurrent);
       if (logo && isCurrent()) setDraft(previous => ({ ...previous, logo }));
     } catch {
-      if (isCurrent()) setError('Couldn’t prepare this logo. Choose a PNG or JPEG up to 20 MB and 32 megapixels.');
+      if (isCurrent()) appNotice.show('Couldn’t use this logo. Choose a PNG or JPEG up to 20 MB and 32 megapixels.');
     } finally { pickingRef.current = false; if (mounted.current) setPreparingLogo(false); }
   };
   const save = async () => {
+    appNotice.dismiss();
     if (!canEdit() || naming || !dirty) return;
     const changedLogo = draft.logo && (draft.logo.base64 !== state.saved.logo?.base64 || draft.logo.mimeType !== state.saved.logo?.mimeType);
     if (changedLogo && pro.status !== 'pro') { Keyboard.dismiss(); proGate.openPro(); return; }
@@ -193,10 +204,13 @@ export default function TerminalReceiptSettingsScreen({ walletId, network, onClo
       await saveTerminalReceiptBranding(walletId, network, draft, isCurrent);
       if (isCurrent()) { Keyboard.dismiss(); onClose(); }
     } catch (failure) {
-      if (isCurrent()) setError(failure instanceof Error && failure.message === 'Invalid receipt branding.' ? 'Use single-line text within the field limits.' : 'Couldn’t save receipt details. Try again.');
+      if (isCurrent()) {
+        if (failure instanceof Error && failure.message === 'Invalid receipt branding.') setError('Use single-line text within the field limits.');
+        else appNotice.show('Couldn’t save receipt details. Try again.');
+      }
     } finally { busyRef.current = false; if (mounted.current) setPendingAction(null); }
   };
-  return <><View pointerEvents={proGate.isOpen || naming ? 'none' : 'auto'} accessibilityElementsHidden={naming} importantForAccessibility={naming ? 'no-hide-descendants' : 'auto'} style={styles.root}>
+  return <View style={{ flex: 1 }}><><View pointerEvents={proGate.isOpen || naming ? 'none' : 'auto'} accessibilityElementsHidden={naming} importantForAccessibility={naming ? 'no-hide-descendants' : 'auto'} style={styles.root}>
     <TerminalSheetHeader title="Receipts" closeLabel="Close receipt settings" disabled={busy || naming || proGate.isOpen} onClose={() => { if (!busyRef.current && !naming && !proGate.isOpen) onClose(); }} />
     {!allowed ? <Text style={styles.message}>Owner access is required to edit receipts.</Text> : state.loading || state.scope !== scope ? <View style={styles.loading}><ActivityIndicator accessibilityLabel="Loading receipt settings" size="small" color={theme.colors.bitcoin} /></View> : state.error ? <View style={styles.failure}><Text style={styles.message}>Receipt settings unavailable.</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel="Retry receipt settings" onPress={() => { void load(); }} style={styles.retry}><Text style={styles.retryText}>Retry</Text></TouchableOpacity></View> : <>
     <ScrollView testID="receipt-settings-editor" style={styles.scroll} contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 28 }]}>
@@ -257,8 +271,9 @@ export default function TerminalReceiptSettingsScreen({ walletId, network, onClo
       {templateError ? <Text accessibilityRole="alert" style={styles.message}>{templateError}</Text> : null}
       <TouchableOpacity accessibilityRole="button" accessibilityLabel="Save receipt template" accessibilityState={{ disabled: busy || preparingLogo || !templateName.trim(), busy: pendingAction === 'template' }} disabled={busy || preparingLogo || !templateName.trim()} onPress={() => { void changeTemplate('create'); }} style={[styles.save, !templateName.trim() && styles.disabled]}>{pendingAction === 'template' ? <ActivityIndicator size="small" color={theme.colors.bitcoin} /> : <Text style={styles.saveText}>Save template</Text>}</TouchableOpacity>
       </ScrollView>
+      {templateNotice.pill}
     </View>
-  </Modal>{proGate.proSheet}</>;
+  </Modal>{proGate.proSheet}</>{appNotice.pill}</View>;
 }
 function makeStyles(colors: { background: string; primary: string; inversePrimary: string; surface: string; muted: string; border: string }) {
   return StyleSheet.create({

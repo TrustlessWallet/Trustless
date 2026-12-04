@@ -5,7 +5,7 @@ import { Feather } from '@expo/vector-icons';
 import { SymbolView } from 'expo-symbols';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { createNativeStackNavigator, NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useTerminalNotice } from '../components/TerminalNotice';
+import { useAppNotice } from '../components/AppNotice';
 import { terminalInvoiceErrorMessage } from '../services/terminalInvoiceError';
 import AnimatedSuccess from '../components/AnimatedSuccess';
 import QRCode from 'react-native-qrcode-svg';
@@ -136,7 +136,7 @@ function ReportsRoute({ walletId, network, rootVisible, selection, settingsUnit,
 
 type Stage = 'loading' | 'entry' | 'creating' | 'waiting' | 'received' | 'expired' | 'verificationUnavailable' | 'creationFailed' | 'walletChanged';
 
-export default function TerminalScreen({ visible = true, onExit }: { visible?: boolean; onExit?: () => void } = {}) {
+export default function TerminalScreen({ visible = true, onExit }: { visible?: boolean; onExit?: (showError: (message: string) => void) => void } = {}) {
   const { activeWallet, isLightningInitialized, lightningInitAttempted, lightningInitError, retryLightning, createTerminalInvoice, validateTerminalInvoice, verifyTerminalInvoice } = useWallet();
   const { setMode, changing, cashierState, cashierBusy, consumeCashierTerminalDraft } = useWalletMode();
   const { refresh: refreshPro, activation: proActivation, abandonActivation } = useTerminalPro();
@@ -146,7 +146,9 @@ export default function TerminalScreen({ visible = true, onExit }: { visible?: b
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const [stage, setStage] = useState<Stage>('loading');
   const [amount, setAmount] = useState('');
-  const [basketError, setBasketError] = useState('');
+  const basketNoticeSequence = useRef(0);
+  const [basketError, updateBasketError] = useState<{ message: string; id: number } | null>(null);
+  const setBasketError = (message: string) => updateBasketError(message ? { message, id: ++basketNoticeSequence.current } : null);
   const [basketLines, setBasketLines] = useState<TerminalBasketLine[]>([]);
   const [catalog, setCatalog] = useState<TerminalItem[] | null>(() => activeWallet ? getCachedTerminalItems(activeWallet.id, NETWORK_NAME) : null);
   const [catalogError, setCatalogError] = useState(false);
@@ -166,7 +168,7 @@ export default function TerminalScreen({ visible = true, onExit }: { visible?: b
   const lightningRetryFlight = useRef<{ scope: string } | null>(null);
   const [paidSale, setPaidSale] = useState<TerminalSale | null>(null);
   const receiptFlight = useRef<TerminalSale | null>(null);
-  const [receiptState, setReceiptState] = useState<{ sale: TerminalSale; busy: boolean; error?: string } | null>(null);
+  const [receiptState, setReceiptState] = useState<{ sale: TerminalSale; busy: boolean } | null>(null);
   const invoiceFocusedRef = useRef(invoiceFocused);
   invoiceFocusedRef.current = invoiceFocused;
   const [transitioning, setTransitioning] = useState(false);
@@ -207,7 +209,8 @@ export default function TerminalScreen({ visible = true, onExit }: { visible?: b
   const knownPaymentId = useRef<string | undefined>(undefined);
   const network = terminalNetwork(NETWORK_NAME);
   const scope = `${network}:${activeWallet?.id || ''}`;
-  const checkoutNotice = useTerminalNotice(scope, active && checkoutFocused);
+  const checkoutNotice = useAppNotice(scope, visible && checkoutFocused);
+  const invoiceNotice = useAppNotice(`${scope}:${request?.id}`, visible && invoiceFocused);
   const proFallback = useTerminalProGate({
     allowed: visible && terminalFocused && checkoutFocused && !transitioning && cashierState === 'off' && !!activeWallet && activeWallet.type !== 'watch-only',
     scope,
@@ -504,7 +507,7 @@ export default function TerminalScreen({ visible = true, onExit }: { visible?: b
       setValidated(false);
       return true;
     } catch {
-      if (stillClosing()) setError('Could not end the saved request. Please retry.');
+      if (stillClosing()) invoiceNotice.show('Couldn’t close this invoice. Try again.');
       return false;
     } finally {
       if (stillClosing()) busy.current = false;
@@ -515,7 +518,7 @@ export default function TerminalScreen({ visible = true, onExit }: { visible?: b
 
   const exit = () => {
     if (busy.current) return;
-    const leave = onExit ?? (() => { void setMode('wallet').catch(() => Alert.alert('Could not exit', 'Wallet mode could not be saved. Please retry.')); });
+    const leave = onExit ? () => onExit(checkoutNotice.show) : (() => { void setMode('wallet').catch(() => checkoutNotice.show('Couldn’t leave Terminal. Try again.')); });
     if (request && stage !== 'received') Alert.alert('Exit terminal?', 'This invoice can still be paid. Your request will be here when you return.', [
       { text: 'Stay', style: 'cancel' }, { text: 'Exit terminal', onPress: leave },
     ]);
@@ -549,7 +552,7 @@ export default function TerminalScreen({ visible = true, onExit }: { visible?: b
     userSelectedUnit.current = true;
     preferredUnit.current = next;
     setUnit(next); setError(''); setBasketError('');
-    void AsyncStorage.setItem(PREFERRED_UNIT_KEY, next).catch(() => setError('Could not save preferred currency.'));
+    void AsyncStorage.setItem(PREFERRED_UNIT_KEY, next).catch(() => checkoutNotice.show('Couldn’t save your preferred currency. Try again.'));
   };
 
   const key = (digit: string) => {
@@ -612,7 +615,7 @@ export default function TerminalScreen({ visible = true, onExit }: { visible?: b
     try {
       await retryLightning();
     } catch {
-      if (mounted.current && scopeRef.current === scope) setError('Couldn’t reconnect to Lightning. Try again.');
+      if (mounted.current && scopeRef.current === scope) checkoutNotice.show('Couldn’t reconnect to Lightning. Try again.');
     } finally {
       if (lightningRetryFlight.current === flight) {
         lightningRetryFlight.current = null;
@@ -650,13 +653,14 @@ export default function TerminalScreen({ visible = true, onExit }: { visible?: b
       !busy.current && generation.current === capturedGeneration && scopeRef.current === `${saleNetwork}:${walletId}` &&
       requestRef.current?.id === id;
     if (!isCurrent() || receiptFlight.current === sale) return;
+    invoiceNotice.dismiss();
     receiptFlight.current = sale;
     setReceiptState({ sale, busy: true });
     try {
       const refunds = await listTerminalRefundsForSale(walletId, saleNetwork, id);
       if (isCurrent()) await shareTerminalPdfReceipt(sale, refunds, isCurrent);
     } catch {
-      if (isCurrent()) setReceiptState({ sale, busy: false, error: 'Couldn’t share the PDF receipt. Please try again.' });
+      if (isCurrent()) { setReceiptState(null); invoiceNotice.show('Couldn’t share the PDF receipt. Try again.'); }
     } finally {
       if (receiptFlight.current === sale) {
         receiptFlight.current = null;
@@ -679,7 +683,6 @@ export default function TerminalScreen({ visible = true, onExit }: { visible?: b
       <View style={{ flex: 1, justifyContent: 'center' }}><AnimatedSuccess title="Payment received">{checkoutAmount(sheetWidth)}{frozenSecondary ? <Text style={styles.approx}>{frozenSecondary}</Text> : null}</AnimatedSuccess></View>
       <View style={[styles.actionBar, { paddingBottom: Math.max(24, insets.bottom + 16) }]}>
         {paidSale && paidSale.request.id === request?.id ? <>
-          {receiptState?.sale === paidSale && receiptState.error ? <Text accessibilityRole="alert" style={styles.error}>{receiptState.error}</Text> : null}
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="Share PDF receipt"
             accessibilityState={{ busy: receiptState?.sale === paidSale && receiptState.busy }}
             disabled={endingRequest || (receiptState?.sale === paidSale && receiptState.busy)}
@@ -691,6 +694,7 @@ export default function TerminalScreen({ visible = true, onExit }: { visible?: b
           {endingRequest ? <ActivityIndicator color={theme.colors.bitcoin} /> : <Text style={styles.primaryActionText}>New sale</Text>}
         </TouchableOpacity>
       </View>
+      {invoiceNotice.pill}
     </View>;
     return <View style={styles.root}>
       <TerminalSheetHeader title="Invoice" closeLabel="Close invoice" disabled={endingRequest} onClose={dismiss} />
@@ -705,6 +709,7 @@ export default function TerminalScreen({ visible = true, onExit }: { visible?: b
           {stage === 'verificationUnavailable' || isExpired ? <TouchableOpacity style={styles.secondary} onPress={() => { if (validated) void verify(true); else retryValidation(value => value + 1); }}><Text style={styles.secondaryText}>{validated ? 'Check payment' : 'Retry validation'}</Text></TouchableOpacity> : null}
         </View>
       </ScrollView>
+      {invoiceNotice.pill}
     </View>;
   };
   const checkout = <View pointerEvents={checkoutFocused && !transitioning ? 'auto' : 'none'} style={[styles.root, { paddingTop: insets.top }]}>
@@ -757,7 +762,7 @@ export default function TerminalScreen({ visible = true, onExit }: { visible?: b
           {!error && isLightningInitialized && catalogError ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retry items" onPress={() => reloadCatalog(v => v + 1)}><Text style={styles.error}>Items unavailable · Retry</Text></TouchableOpacity> : null}
         </View>
         <View style={styles.itemsRow}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Items" disabled={stage === 'creating'} style={styles.itemsCapsule} onPress={() => checkoutNavigation.current?.navigate('QuickItems')}><GlassView width={80} height={36} shape="capsule" interactive={checkoutFocused && !transitioning} style={styles.glassSurface}><Text style={styles.salesLabel}>Items</Text></GlassView></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Items" disabled={stage === 'creating'} style={styles.itemsCapsule} onPress={() => { setBasketError(''); checkoutNavigation.current?.navigate('QuickItems'); }}><GlassView width={80} height={36} shape="capsule" interactive={checkoutFocused && !transitioning} style={styles.glassSurface}><Text style={styles.salesLabel}>Items</Text></GlassView></Pressable>
         </View>
       </View>
       <TouchableOpacity testID="terminal-request" disabled={requestDisabled} style={[styles.primaryAction, requestDisabled && styles.disabled]} onPress={() => { if (busy.current) return; if (request) { checkoutNavigation.current?.navigate('Invoice'); return; } if (hydrationFailed) { setError(''); reload(v => v + 1); } else if (retryEntry) void retryCheckoutConnection(); else void requestPayment(); }}>
@@ -803,7 +808,7 @@ export default function TerminalScreen({ visible = true, onExit }: { visible?: b
       {({ navigation }) => activeWallet ? <TerminalItemsScreen walletId={activeWallet.id} network={network} preferredUnit={unit} onEdit={item => navigation.navigate('ItemEditor', { item })} onClose={() => navigation.goBack()} /> : null}
     </TerminalStack.Screen>
     <TerminalStack.Screen name="QuickItems" options={quickItemsSheetOptions}>
-      {({ navigation }) => <TerminalQuickItemsScreen error={basketError} catalog={catalog ?? []} catalogPending={catalog === null} onRetry={catalogError ? () => reloadCatalog(v => v + 1) : undefined}
+      {({ navigation }) => <TerminalQuickItemsScreen error={basketError?.message} errorId={basketError?.id} catalog={catalog ?? []} catalogPending={catalog === null} onRetry={catalogError ? () => reloadCatalog(v => v + 1) : undefined}
         onCreate={cashierState === 'off' && activeWallet && activeWallet.type !== 'watch-only' ? () => navigation.navigate('ItemEditor') : undefined} lines={basketLines} unit={unit} busy={stage === 'creating'} onAdd={item => updateBasket(item, 1)} onRemoveOne={line => updateBasket({ id: line.itemId, name: line.name, unit, unitPrice: line.unitPrice }, -1)} onClose={() => navigation.goBack()} />}
     </TerminalStack.Screen>
     <TerminalStack.Screen name="ItemEditor" options={sheetOptions}>
@@ -816,7 +821,7 @@ export default function TerminalScreen({ visible = true, onExit }: { visible?: b
       {({ navigation }) => activeWallet ? <TerminalBackupScreen walletId={activeWallet.id} network={network} onClose={() => navigation.goBack()} /> : null}
     </TerminalStack.Screen>
     <TerminalStack.Screen name="Invoice" options={sheetOptions}>
-      {() => <InvoiceRoute request={request} scope={scope} keepAwake={showQr && visible && foreground && !endingRequest} onClose={endRequest} onCanReplay={() => mounted.current && scopeRef.current === scope && requestRef.current === null} onCloseError={() => { if (mounted.current && scopeRef.current === scope) setError('Could not end the saved request. Please retry.'); }} onFocusChange={setInvoiceFocused}>{renderInvoice}</InvoiceRoute>}
+      {() => <InvoiceRoute request={request} scope={scope} keepAwake={showQr && visible && foreground && !endingRequest} onClose={endRequest} onCanReplay={() => mounted.current && scopeRef.current === scope && requestRef.current === null} onCloseError={() => { if (mounted.current && scopeRef.current === scope) invoiceNotice.show('Couldn’t close this invoice. Try again.'); }} onFocusChange={setInvoiceFocused}>{renderInvoice}</InvoiceRoute>}
     </TerminalStack.Screen>
   </TerminalStack.Navigator>{proFallback.proSheet}</TerminalSheetInteractionContext.Provider></TerminalOwnerFocusContext.Provider>;
 }

@@ -8,7 +8,7 @@ import { useWallet } from '../../contexts/WalletContext';
 import { get_biometric_prompt_shown } from '../../services/authState';
 import BackupDisclaimerScreen from '../../screens/BackupDisclaimerScreen';
 
-jest.mock('@react-navigation/native', () => ({
+jest.mock('@react-navigation/native', () => ({ ...jest.requireActual('@react-navigation/native'),
     useNavigation: jest.fn(),
     useRoute: () => ({ params: { walletId: 'public-test-wallet' } }),
     useFocusEffect: (callback: () => void | (() => void)) => require('react').useEffect(callback, [callback]),

@@ -1,3 +1,4 @@
+import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { View, StyleSheet, TouchableOpacity, Alert, KeyboardAvoidingView, Platform, Keyboard, ActivityIndicator, Linking, Animated } from 'react-native';
 import { Text } from '../components/StyledText';
@@ -58,6 +59,7 @@ const SettingsScreen = () => {
     lightningInitAttempted,
     lightningInitError,
   } = useWallet();
+  const appNotice = useAppNotice(activeWallet?.id ?? 'no-wallet');
   const { theme, isDark, toggleTheme } = useTheme();
   const { showTerminal: show_terminal, setShowTerminal } = useWalletMode();
   const insets = useSafeAreaInsets();
@@ -179,6 +181,7 @@ const SettingsScreen = () => {
   }, []);
 
   const toggle_biometrics = async () => {
+    appNotice.dismiss();
     if (is_toggling_ref.current) return;
     is_toggling_ref.current = true;
     try {
@@ -229,7 +232,7 @@ const SettingsScreen = () => {
         set_is_tx_confirm_enabled(tx_biometrics);
       }
     } catch (error) {
-      Alert.alert("Error", "An unexpected error occurred.");
+      appNotice.show("Couldn’t update biometric settings. Try again.");
     } finally {
       is_toggling_ref.current = false;
     }
@@ -313,10 +316,11 @@ const SettingsScreen = () => {
   };
 
   const toggle_show_terminal = async () => {
+    appNotice.dismiss();
     try {
       await setShowTerminal(!show_terminal);
     } catch {
-      Alert.alert('Could not save setting', 'Please retry.');
+      appNotice.show("Couldn’t save this setting. Try again.");
     }
   };
 
@@ -397,6 +401,7 @@ const SettingsScreen = () => {
   };
 
   const handle_save_node_url = async () => {
+    appNotice.dismiss();
     const trimmed = custom_node_url.trim().replace(/^https?:\/\//, '');
 
     if (trimmed.length === 0) {
@@ -410,7 +415,7 @@ const SettingsScreen = () => {
       resetActiveConnection();
       triggerRefresh();
       setTimeout(() => set_active_host(getActiveHostName()), 1500);
-      Alert.alert("Reset", "Custom node removed. Reverted to default providers.");
+      appNotice.show("Custom node removed. Using the default providers.");
       return;
     }
 
@@ -438,7 +443,7 @@ const SettingsScreen = () => {
       } catch {
         set_active_host(null);
         set_connection_status('failed');
-        Alert.alert('Connection failed', 'Your node settings were saved. Check the connection and try again.');
+        appNotice.show("Node settings saved, but the connection failed. Try again.");
         return;
       }
 
@@ -447,18 +452,15 @@ const SettingsScreen = () => {
       Keyboard.dismiss();
       triggerRefresh();
       set_active_host(getActiveHostName());
-      Alert.alert('Connected', `Active Electrum node: ${getActiveHostName()}`);
+      appNotice.show("Connected to your custom node.");
     } else {
       set_connection_status('failed');
-      Alert.alert(
-        "Connection Failed",
-        `Could not connect to ${trimmed}.\n\nThe node might be offline, or you have a typo. The app will continue using the active node.`
-      );
+      appNotice.show("Couldn’t connect to this node. Check its address and try again.");
     }
   };
 
   return (
-    <KeyboardAvoidingView
+    <View style={{ flex: 1 }}><KeyboardAvoidingView
       behavior={Platform.OS === "ios" ? "padding" : "height"}
       style={{ flex: 1, backgroundColor: theme.colors.background }}
     >
@@ -859,7 +861,7 @@ const SettingsScreen = () => {
         </View>
 
       </Animated.ScrollView>
-    </KeyboardAvoidingView>
+    </KeyboardAvoidingView>{appNotice.pill}</View>
   );
 };
 

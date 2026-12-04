@@ -1,5 +1,6 @@
+import { useAppNotice } from '../components/AppNotice';
 import React, { useEffect, useState, useMemo } from 'react';
-import { View, StyleSheet, Alert, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useNavigation, StackActions } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types';
@@ -13,12 +14,14 @@ import { get_biometric_prompt_shown, set_biometric_prompt_shown, authenticate_se
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'AuthCheck'>;
 
 const AuthCheckScreen = () => {
+  const appNotice = useAppNotice();
     const navigation = useNavigation<NavigationProp>();
     const { theme } = useTheme();
     const styles = useMemo(() => get_styles(theme), [theme]);
     const [is_authenticating, set_is_authenticating] = useState(false);
 
     const run_authentication = async () => {
+    appNotice.dismiss();
         if (is_authenticating) return;
         set_is_authenticating(true);
         set_biometric_prompt_shown(true);
@@ -45,12 +48,12 @@ const AuthCheckScreen = () => {
                     navigation.replace('MainTabs', { screen: 'Wallet' });
                 }
             } else {
-                Alert.alert('Authentication failed', 'Please try again.');
+                appNotice.show("Couldn’t verify your identity. Try again.");
                 set_is_authenticating(false);
             }
         } catch (error) {
             console.error(error);
-            Alert.alert('Authentication error', 'Could not verify your identity.');
+            appNotice.show("Couldn’t verify your identity. Try again.");
             set_is_authenticating(false);
             // REMOVED manual reset here too for the same reason
         }
@@ -64,7 +67,7 @@ const AuthCheckScreen = () => {
     }, []);
 
     return (
-        <View style={styles.container}>
+        <View style={{ flex: 1 }}><View style={styles.container}>
             <Text style={styles.title}>Authentication Required</Text>
             <Text style={styles.subtitle}>Please authenticate to access your wallet</Text>
             <TouchableOpacity
@@ -83,7 +86,7 @@ const AuthCheckScreen = () => {
                     </View>
                 )}
             </TouchableOpacity>
-        </View>
+        </View>{appNotice.pill}</View>
     );
 };
 

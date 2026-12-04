@@ -1,5 +1,6 @@
+import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { View, StyleSheet, TouchableOpacity, Share, Alert, Clipboard, ActivityIndicator, Linking, KeyboardAvoidingView, Platform, Pressable, Modal, ScrollView, TextInput } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Share, Clipboard, ActivityIndicator, Linking, KeyboardAvoidingView, Platform, Pressable, Modal, ScrollView, TextInput } from 'react-native';
 import { Text } from '../components/StyledText';
 import { StyledInput } from '../components/StyledInput';
 import { WalletQRCode, walletQRCardStyle, WALLET_QR_SIZE } from '../components/WalletQRCode';
@@ -43,6 +44,7 @@ const ReceiveScreen = () => {
     retryLightning,
     lightningInitError,
   } = useWallet();
+  const appNotice = useAppNotice(activeWallet?.id ?? 'no-wallet');
 
   const { theme, isDark } = useTheme();
   const styles = useMemo(() => getStyles(theme, isDark), [theme, isDark]);
@@ -69,6 +71,8 @@ const ReceiveScreen = () => {
 
   const [isAddressModalVisible, setIsAddressModalVisible] = useState(false);
   const [addressUsername, setAddressUsername] = useState('');
+  const [addressError, setAddressError] = useState('');
+  useEffect(() => { if (!isAddressModalVisible) setAddressError(''); }, [isAddressModalVisible]);
   const [isRegisteringAddress, setIsRegisteringAddress] = useState(false);
 
   useEffect(() => {
@@ -197,11 +201,12 @@ const ReceiveScreen = () => {
   };
 
   const on_share = async (text: string) => {
+    appNotice.dismiss();
     if (text) {
       try {
         await Share.share({ message: text });
       } catch (error) {
-        Alert.alert("Error", "Could not share the address.");
+        appNotice.show("Couldn’t share this address. Try again.");
       }
     }
   };
@@ -244,15 +249,17 @@ const ReceiveScreen = () => {
     if (!cleanUsername) return;
 
     setIsRegisteringAddress(true);
+    setAddressError('');
     try {
       await registerLightningAddress(cleanUsername);
       setIsAddressModalVisible(false);
     } catch (error: any) {
-      let errorMsg = error.message || "Failed to register address.";
-      if (errorMsg.toLowerCase().includes('networkerror') || errorMsg.toLowerCase().includes('conflict')) {
-        errorMsg = "This username is already taken by someone else. Please choose a different one.";
+      const message = String(error?.message ?? '').toLowerCase();
+      let errorMsg = 'Couldn’t register this address. Check your connection and try again.';
+      if (message.includes('conflict') || message.includes('already taken')) {
+        errorMsg = "This username is taken. Choose another.";
       }
-      Alert.alert("Not available", errorMsg);
+      setAddressError(errorMsg);
     } finally {
       setIsRegisteringAddress(false);
     }
@@ -266,7 +273,7 @@ const ReceiveScreen = () => {
 
   const handle_open_explorer = (address: string) => {
     const url = `${EXPLORER_UI_URL}/address/${address}`;
-    Linking.openURL(url).catch(() => Alert.alert('Error', 'Could not open block explorer.'));
+    Linking.openURL(url).catch(() => appNotice.show("Couldn’t open the block explorer. Try again."));
   };
 
   const handle_next_address = () => {
@@ -339,14 +346,14 @@ const ReceiveScreen = () => {
 
   if (loading_info) {
     return (
-      <View style={styles.centeredContainer}>
+      <View style={{ flex: 1 }}><View style={styles.centeredContainer}>
         <ActivityIndicator size="large" color={theme.colors.bitcoin} />
-      </View>
+      </View>{appNotice.pill}</View>
     );
   }
 
   return (
-    <KeyboardAvoidingView
+    <View style={{ flex: 1 }}><KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={{ flex: 1, backgroundColor: theme.colors.background }}
     >
@@ -411,7 +418,7 @@ const ReceiveScreen = () => {
               <StyledInput
                 placeholder="username"
                 value={addressUsername}
-                onChangeText={setAddressUsername}
+                onChangeText={value => { setAddressUsername(value); setAddressError(''); }}
                 autoCapitalize="none"
                 autoCorrect={false}
                 autoFocus
@@ -420,6 +427,7 @@ const ReceiveScreen = () => {
                 }
               />
 
+              {addressError ? <Text accessibilityRole="alert" style={{ color: theme.colors.error, fontSize: 13, marginTop: 8 }}>{addressError}</Text> : null}
               <TouchableOpacity
                 style={[styles.modalButtonPrimary, (isRegisteringAddress || !isAddressValid) && styles.modalButtonDisabled]}
                 onPress={handleRegisterAddress}
@@ -586,7 +594,7 @@ const ReceiveScreen = () => {
                 <View style={styles.lnError}>
                   <Feather name="alert-circle" size={48} color={theme.colors.error} style={{ marginBottom: 16 }} />
                   <Text style={styles.lnErrorText}>{lightningInitError || 'Connecting to Lightning…'}</Text>
-                  {!!lightningInitError && <TouchableOpacity onPress={() => { void retryLightning().catch(error => Alert.alert('Lightning', error.message)); }}>
+                  {!!lightningInitError && <TouchableOpacity onPress={() => { void retryLightning().catch(error => appNotice.show("Couldn’t reconnect to Lightning. Try again.")); }}>
                     <Text style={styles.actionButtonText}>Retry Lightning connection</Text>
                   </TouchableOpacity>}
                 </View>
@@ -719,7 +727,7 @@ const ReceiveScreen = () => {
           </View>
         )}
       </ScrollView>
-    </KeyboardAvoidingView>
+    </KeyboardAvoidingView>{appNotice.pill}</View>
   );
 };
 

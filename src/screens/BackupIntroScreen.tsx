@@ -1,5 +1,6 @@
+import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useMemo, useRef } from 'react';
-import { View, StyleSheet, TouchableOpacity, ActivityIndicator, Keyboard, ScrollView, Alert } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ActivityIndicator, Keyboard, ScrollView } from 'react-native';
 import { Text } from '../components/StyledText';
 import { StyledInput } from '../components/StyledInput';
 import { useNavigation } from '@react-navigation/native';
@@ -10,6 +11,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import { Theme } from '../constants/theme';
 
 const BackupIntroScreen = () => {
+  const appNotice = useAppNotice();
     const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList, 'BackupIntro'>>();
     const { generateMnemonic, wallets } = useWallet();
     const [name, setName] = useState(() => `Wallet ${wallets.length + 1}`);
@@ -19,6 +21,7 @@ const BackupIntroScreen = () => {
     const { theme } = useTheme();
     const styles = useMemo(() => getStyles(theme), [theme]);
     const showPhrase = async () => {
+    appNotice.dismiss();
         if (busy.current) return;
         busy.current = true;
         setLoading(true);
@@ -28,13 +31,13 @@ const BackupIntroScreen = () => {
             if (!mnemonic) throw new Error('Generation failed');
             if (navigation.isFocused()) navigation.navigate('ShowMnemonic', { mnemonic, mode: 'create', name: name.trim() || undefined });
         } catch {
-            Alert.alert('Could not create recovery phrase', 'Please try again.');
+            appNotice.show("Couldn’t create a recovery phrase. Try again.");
         } finally {
             busy.current = false;
             setLoading(false);
         }
     };
-    return <ScrollView style={styles.container} contentContainerStyle={styles.content}
+    return <View style={{ flex: 1 }}><ScrollView style={styles.container} contentContainerStyle={styles.content}
         automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled">
         <Text style={styles.label}>Wallet name</Text>
         <StyledInput accessibilityLabel="Wallet name" value={name} onChangeText={setName}
@@ -51,7 +54,7 @@ const BackupIntroScreen = () => {
         <TouchableOpacity accessibilityRole="button" style={styles.button} disabled={loading} onPress={showPhrase}>
             {loading ? <ActivityIndicator color={theme.colors.bitcoin} /> : <Text style={styles.buttonText}>Show recovery phrase</Text>}
         </TouchableOpacity>
-    </ScrollView>;
+    </ScrollView>{appNotice.pill}</View>;
 };
 const getStyles = (theme: Theme) => StyleSheet.create({
     container: { flex: 1, backgroundColor: theme.colors.background },

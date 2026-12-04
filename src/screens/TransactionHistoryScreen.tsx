@@ -1,3 +1,4 @@
+import { useAppNotice } from '../components/AppNotice';
 import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { ActivityIndicator, Alert, FlatList, RefreshControl, StyleSheet, TouchableOpacity, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -35,6 +36,7 @@ const TransactionHistoryScreen = () => {
   const { theme } = useTheme();
   const styles = useMemo(() => getStyles(theme), [theme]);
   const { activeWallet, lightningTransactions, triggerRefresh, hasMoreLightningTransactions, loadMoreLightningTransactions, lightningSyncError, lightningInitError } = useWallet();
+  const appNotice = useAppNotice(activeWallet?.id ?? 'no-wallet');
   const [hideBalance, setHideBalance] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -97,6 +99,7 @@ const TransactionHistoryScreen = () => {
   }, [lightningTransactions, mode, onchainTransactions]);
 
   const onRefresh = useCallback(async () => {
+    appNotice.dismiss();
     if (refreshRef.current) return;
     const epoch = epochRef.current;
     refreshRef.current = true;
@@ -105,11 +108,11 @@ const TransactionHistoryScreen = () => {
       await triggerRefresh(mode);
       if (mode === 'onchain') await refetchOnchainTransactions();
     } catch (error) {
-      if (epoch === epochRef.current) Alert.alert('Refresh failed', error instanceof Error ? error.message : 'Please try again.');
+      if (epoch === epochRef.current) appNotice.show("Couldn’t refresh transaction history. Try again.");
     } finally {
       if (epoch === epochRef.current) { refreshRef.current = false; setRefreshing(false); }
     }
-  }, [mode, refetchOnchainTransactions, triggerRefresh]);
+  }, [mode, refetchOnchainTransactions, triggerRefresh, appNotice.show, appNotice.dismiss]);
 
   const loadMore = async () => {
     if (moreRef.current || refreshRef.current || !hasMoreLightningTransactions) return;
@@ -187,7 +190,7 @@ const TransactionHistoryScreen = () => {
   }, [hideBalance, navigation, styles, theme.colors.primary, walletAddresses]);
 
   return (
-    <SafeAreaView style={styles.container} edges={['left', 'right']}>
+    <View style={{ flex: 1 }}><SafeAreaView style={styles.container} edges={['left', 'right']}>
       <FlatList
         data={transactions}
         renderItem={renderItem}
@@ -207,7 +210,7 @@ const TransactionHistoryScreen = () => {
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.colors.bitcoin} colors={[theme.colors.bitcoin]} />}
       />
-    </SafeAreaView>
+    </SafeAreaView>{appNotice.pill}</View>
   );
 };
 

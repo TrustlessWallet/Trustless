@@ -7,7 +7,7 @@ const mockNavigate = jest.fn();
 const mockGenerate = jest.fn();
 const mockAdd = jest.fn();
 const mockParams = { mnemonic: 'abandon '.repeat(11) + 'about', name: 'Savings' };
-jest.mock('@react-navigation/native', () => ({
+jest.mock('@react-navigation/native', () => ({ ...jest.requireActual('@react-navigation/native'),
   useNavigation: () => ({ navigate: mockNavigate, isFocused: () => true }),
   useRoute: () => ({ params: mockParams }),
 }));

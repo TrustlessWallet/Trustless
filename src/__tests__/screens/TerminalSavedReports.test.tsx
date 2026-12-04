@@ -33,14 +33,17 @@ it('saves only after persistence, deduplicates and applies a complete configurat
 it('retains entries after failed removal and allows retry without changing the report', async () => {
   (listTerminalReportPresets as jest.Mock).mockResolvedValue([current]);
   (removeTerminalReportPreset as jest.Mock).mockRejectedValueOnce(new Error('disk failed'));
-  const view = render(<TerminalSavedReports {...props} />);
+  const onNotice = jest.fn();
+  const view = render(<TerminalSavedReports {...props} onNotice={onNotice} />);
   await waitFor(() => expect(view.getByText('Saved reports · 1')).toBeTruthy());
   fireEvent.press(view.getByLabelText('Saved reports'));
-  fireEvent.press(view.getByLabelText('Remove saved report 7 days · Items · USD · Sales amount'));
-  await waitFor(() => expect(view.getByText('Couldn’t remove report. Try again.')).toBeTruthy());
+  await act(async () => { fireEvent.press(view.getByLabelText('Remove saved report 7 days · Items · USD · Sales amount')); });
+  expect(onNotice).toHaveBeenCalledWith('Couldn’t remove this report. Try again.');
+  expect(view.queryByText('Couldn’t remove this report. Try again.')).toBeNull();
   expect(view.getByLabelText('Open saved report 7 days · Items · USD · Sales amount')).toBeTruthy();
-  fireEvent.press(view.getByLabelText('Remove saved report 7 days · Items · USD · Sales amount'));
+  await act(async () => { fireEvent.press(view.getByLabelText('Remove saved report 7 days · Items · USD · Sales amount')); });
   await waitFor(() => expect(view.queryByText('Saved reports · 1')).toBeNull());
+  expect(removeTerminalReportPreset).toHaveBeenCalledTimes(2);
   expect(props.onApply).not.toHaveBeenCalled();
 });
 it('does not overwrite unavailable saved data and explains the limit without adding a new screen', async () => {
@@ -52,7 +55,7 @@ it('does not overwrite unavailable saved data and explains the limit without add
   await waitFor(() => expect(view.getByLabelText('Save current report').props.accessibilityState.disabled).toBe(false));
   (saveTerminalReportPreset as jest.Mock).mockRejectedValueOnce(new Error('Report preset limit reached.'));
   fireEvent.press(view.getByLabelText('Save current report'));
-  await waitFor(() => expect(view.getByText('Save up to 10 reports. Remove one to save another.')).toBeTruthy());
+  await waitFor(() => expect(view.getByText('You can save 10 reports. Remove one to save another.')).toBeTruthy());
 });
 it('hides old scope entries and ignores late reads and writes after leaving', async () => {
   let oldRead!: (value: unknown) => void;

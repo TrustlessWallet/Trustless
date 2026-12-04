@@ -1,3 +1,4 @@
+import { useAppNotice } from './AppNotice';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Easing, Linking, Modal, Platform, ScrollView, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
@@ -32,7 +33,7 @@ export default function TerminalProSheet({ visible, activation, onClose, onDismi
   const [confirmation, setConfirmation] = useState<'purchase' | 'restore' | null>(null);
   const [activationKind, setActivationKind] = useState<'purchase' | 'restore' | null>(null);
   const activating = activationKind !== null;
-  const [activationError, setActivationError] = useState('');
+  const notice = useAppNotice('terminal-pro', visible && !legalOpen);
   const activationBusy = useRef(false);
   const attemptStarted = useRef(false);
   const pendingApproval = useRef(false);
@@ -57,7 +58,7 @@ export default function TerminalProSheet({ visible, activation, onClose, onDismi
       setLegalPage(null);
       setConfirmation(null);
       setActivationKind(null);
-      setActivationError('');
+      notice.dismiss();
       activationBusy.current = false;
       attemptStarted.current = false;
       pendingApproval.current = false;
@@ -82,12 +83,12 @@ export default function TerminalProSheet({ visible, activation, onClose, onDismi
     const attemptId = onActivationStart?.(kind);
     sharedAttempt.current = attemptId !== undefined && attemptId !== 0;
     setActivationKind(kind);
-    setActivationError('');
+    notice.dismiss();
     try {
       const success = kind === 'purchase' ? await purchase(selectedPlan!.id, ...(attemptId === undefined ? [] : [attemptId])) : await restore(...(attemptId === undefined ? [] : [attemptId]));
       if (ticket === session.current && success && !sharedAttempt.current) setConfirmation(kind);
     } catch {
-      if (ticket === session.current) setActivationError('Could not complete your request. Please try again.');
+      if (ticket === session.current) notice.show('Couldn’t complete your request. Try again.');
     } finally {
       if (ticket === session.current) { activationBusy.current = false; setActivationKind(null); }
     }
@@ -164,7 +165,7 @@ export default function TerminalProSheet({ visible, activation, onClose, onDismi
           </> : null}
           {confirmed ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Continue to Terminal" accessibilityState={{ disabled: working, busy: working }} disabled={working} onPress={continueAfterActivation} style={styles.primaryButton}><Text style={styles.primaryText}>Continue</Text></TouchableOpacity> : null}
           {pending ? <Text style={styles.stateText}>Awaiting store approval. Pro unlocks when payment is confirmed.</Text> : null}
-          {error || activationError ? <Text accessibilityRole="alert" style={styles.error}>{error || activationError}</Text> : null}
+          {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
           {status !== 'pro' ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Restore purchases" accessibilityState={{ disabled: working, busy: activationKind === 'restore' }} disabled={working} onPress={() => { void activate('restore'); }} style={styles.restore}><Text style={[styles.restoreText, activationKind === 'restore' && styles.hiddenActionLabel]}>Restore purchases</Text>{activationKind === 'restore' ? <ActivityIndicator accessibilityLabel="Restoring purchases" color={theme.colors.bitcoin} style={styles.restoreSpinner} /> : null}</TouchableOpacity> : null}
           {!confirmed ? <View style={styles.legalLinks}>
             <TouchableOpacity accessibilityRole="link" accessibilityLabel="Privacy Policy" disabled={working} onPress={() => openLegal('privacy')} style={styles.legalTouch}><Text style={styles.legalLink}>Privacy</Text></TouchableOpacity>
@@ -172,6 +173,7 @@ export default function TerminalProSheet({ visible, activation, onClose, onDismi
             {Platform.OS === 'ios' ? <TouchableOpacity accessibilityRole="link" accessibilityLabel="Apple standard EULA" disabled={working} onPress={() => { void Linking.openURL(APPLE_EULA_URL); }} style={styles.legalTouch}><Text style={styles.legalLink}>Apple EULA</Text></TouchableOpacity> : null}
           </View> : null}
         </ProContent>
+      {notice.pill}
     </View>
     <Modal visible={visible && legalOpen} presentationStyle={presentationStyle} animationType="slide" allowSwipeDismissal onRequestClose={closeLegal} onDismiss={() => setLegalPage(null)}>
     <View style={styles.root}>

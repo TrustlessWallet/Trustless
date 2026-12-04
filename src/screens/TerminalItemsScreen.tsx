@@ -1,3 +1,4 @@
+import { useAppNotice } from '../components/AppNotice';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -18,6 +19,7 @@ import { SHEET_HEADER_HEIGHT } from '../constants/theme';
 type Props = { walletId: string; network: TerminalNetwork; preferredUnit: TerminalUnit; onClose: () => void; onEdit: (item?: TerminalItem) => void };
 
 export default function TerminalItemsScreen({ walletId, network, onClose, onEdit }: Props) {
+  const appNotice = useAppNotice(`${network}:${walletId}`);
   const { theme } = useTheme();
   const activeWallet = useActiveWallet();
   const { cashierState } = useWalletMode();
@@ -27,7 +29,7 @@ export default function TerminalItemsScreen({ walletId, network, onClose, onEdit
   const [items, setItems] = useState<TerminalItem[]>(() => getCachedTerminalItems(walletId, network) ?? []);
   const [loadedScope, setLoadedScope] = useState<string | null>(() => getCachedTerminalItems(walletId, network) != null ? `${network}:${walletId}` : null);
   const [readError, setReadError] = useState(false);
-  const [error, setError] = useState('');
+
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const loadRevision = useRef(0);
@@ -61,17 +63,17 @@ export default function TerminalItemsScreen({ walletId, network, onClose, onEdit
   const remove = async (item: TerminalItem) => {
     if (busyRef.current || !ownerCurrent()) return;
     ++loadRevision.current;
-    busyRef.current = true; setBusy(true); setError('');
+    busyRef.current = true; setBusy(true); appNotice.dismiss();
     try { const next = await deleteTerminalItem(walletId, network, item.id, ownerCurrent); if (ownerCurrent()) setItems(next); }
-    catch (failure) { if (ownerCurrent()) setError((failure as Error).message || 'Couldn’t delete item.'); }
+    catch (failure) { if (ownerCurrent()) appNotice.show('Couldn’t delete this item. Try again.'); }
     finally { busyRef.current = false; if (mounted.current) setBusy(false); }
   };
 
-  if (!ownerAllowed) return <View style={[styles.root, { backgroundColor: theme.colors.background }]}>
+  if (!ownerAllowed) return <View style={{ flex: 1 }}><View style={[styles.root, { backgroundColor: theme.colors.background }]}>
     <TerminalSheetHeader title="Items" closeLabel="Close items" onClose={onClose} />
     <Text allowFontScaling maxFontSizeMultiplier={2} style={[styles.message, { color: theme.colors.muted, marginTop: insets.top + 110, marginHorizontal: 24 }]}>Owner access is required to edit items.</Text>
-  </View>;
-  return <><View style={[styles.root, { backgroundColor: theme.colors.background }]}>
+  </View>{appNotice.pill}</View>;
+  return <View style={{ flex: 1 }}><><View style={[styles.root, { backgroundColor: theme.colors.background }]}>
     <Animated.View pointerEvents="none" style={[styles.scrollFade, { opacity: fadeOpacity }]}><LinearGradient colors={[theme.colors.background, theme.colors.background + 'CC', theme.colors.background + '66', theme.colors.background + '00']} locations={[0, 0.4, 0.7, 1]} style={StyleSheet.absoluteFill} /></Animated.View>
     <TerminalSheetHeader title="Items" closeLabel="Close items" onClose={onClose} />
     <Animated.FlatList data={readError ? [] : items} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" keyExtractor={item => item.id} extraData={busy} initialNumToRender={12} maxToRenderPerBatch={12} windowSize={5} style={styles.scroll} onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })} scrollEventThrottle={16} contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} contentContainerStyle={[styles.content, !readError && items.length === 0 && styles.emptyContent, { paddingBottom: 24 }]}
@@ -82,8 +84,6 @@ export default function TerminalItemsScreen({ walletId, network, onClose, onEdit
             <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Edit ${item.name}`} disabled={busy} onPress={() => { if (ownerCurrent()) onEdit(item); }} style={styles.iconButton}><Feather name="edit" size={18} color={theme.colors.primary} /></TouchableOpacity>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Delete ${item.name}`} disabled={busy} onPress={() => { void remove(item); }} style={styles.iconButton}><Feather name="trash-2" size={17} color={theme.colors.primary} /></TouchableOpacity>
           </View>}
-
-      ListFooterComponent={error ? <Text allowFontScaling maxFontSizeMultiplier={2} style={[styles.message, { color: theme.colors.muted }]}>{error}</Text> : null}
     />
     <View style={[styles.footer, { paddingBottom: insets.bottom + 24, backgroundColor: theme.colors.background, borderTopColor: theme.colors.border }]}>
       {needsPro ? <Text allowFontScaling maxFontSizeMultiplier={2} style={[styles.limitHint, { color: theme.colors.muted }]}>5 items included. Go unlimited with Pro.</Text> : null}
@@ -92,7 +92,7 @@ export default function TerminalItemsScreen({ walletId, network, onClose, onEdit
       </TouchableOpacity>
     </View>
   </View>
-  {proGate.proSheet}</>;
+  {proGate.proSheet}</>{appNotice.pill}</View>;
 }
 
 const styles = StyleSheet.create({

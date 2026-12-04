@@ -1,5 +1,6 @@
+import { useAppNotice } from '../components/AppNotice';
 import React, { useMemo, useEffect, useState } from 'react';
-import { View, StyleSheet, ScrollView, TouchableOpacity, Linking, Alert, ActivityIndicator } from 'react-native';
+import { View, StyleSheet, ScrollView, TouchableOpacity, Linking, ActivityIndicator } from 'react-native';
 import { Text } from '../components/StyledText';
 import { useRoute, RouteProp, useIsFocused, useNavigation } from '@react-navigation/native';
 import { Feather } from '@expo/vector-icons';
@@ -37,6 +38,7 @@ const TransactionDetailsScreen = () => {
 
   const { transaction: txFromParams, txId: paramTxId } = route.params || {};
   const { activeWallet, lightningTransactions } = useWallet();
+  const appNotice = useAppNotice(activeWallet?.id ?? 'no-wallet');
 
   const { theme } = useTheme();
   const styles = useMemo(() => getStyles(theme), [theme]);
@@ -120,21 +122,21 @@ const TransactionDetailsScreen = () => {
   const handleOpenExplorer = () => {
     if (tx && !isLightning && 'txid' in tx) {
       const url = `${EXPLORER_UI_URL}/tx/${(tx as any).txid}`;
-      Linking.openURL(url).catch(() => Alert.alert("Error", "Could not open block explorer."));
+      Linking.openURL(url).catch(() => appNotice.show("Couldn’t open the block explorer. Try again."));
     }
   };
 
   if (isLoading && !tx) {
-    return <View style={styles.centered}><ActivityIndicator color={theme.colors.bitcoin} /></View>;
+    return <View style={{ flex: 1 }}><View style={styles.centered}><ActivityIndicator color={theme.colors.bitcoin} /></View>{appNotice.pill}</View>;
   }
 
   if (!tx) {
     return (
-      <View style={styles.centered}>
+      <View style={{ flex: 1 }}><View style={styles.centered}>
         <Text style={{ color: theme.colors.primary, textAlign: 'center', padding: 32 }}>
           {paramTxId ? 'Transaction broadcasted.\nWaiting for network confirmation...' : 'Transaction not found.'}
         </Text>
-      </View>
+      </View>{appNotice.pill}</View>
     );
   }
 
@@ -171,7 +173,7 @@ const TransactionDetailsScreen = () => {
     : (isConfirmed ? '...' : null);
 
   return (
-    <ScrollView style={styles.container} bounces={false}>
+    <View style={{ flex: 1 }}><ScrollView style={styles.container} bounces={false}>
       <View style={styles.header}>
         <Text style={styles.amountText}>
           {hideBalance ? '*******' : (
@@ -207,7 +209,7 @@ const TransactionDetailsScreen = () => {
           <Text style={styles.explorerButtonText}>View on block explorer</Text>
         </TouchableOpacity>
       )}
-    </ScrollView>
+    </ScrollView>{appNotice.pill}</View>
   );
 };
 

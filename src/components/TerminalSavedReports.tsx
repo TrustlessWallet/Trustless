@@ -7,7 +7,7 @@ import { TerminalNetwork } from '../services/terminal';
 import { listTerminalReportPresets, removeTerminalReportPreset, reportPresetKey, saveTerminalReportPreset, TerminalReportPreset } from '../services/terminalReportPresets';
 import { parseSalesDate } from '../services/terminalSalesPeriod';
 
-type Props = { walletId: string; network: TerminalNetwork; current: TerminalReportPreset; visible: boolean; onApply: (preset: TerminalReportPreset) => void };
+type Props = { onNotice?: (message: string) => void; walletId: string; network: TerminalNetwork; current: TerminalReportPreset; visible: boolean; onApply: (preset: TerminalReportPreset) => void };
 const periodNames = { today: 'Today', week: '7 days', month: 'Month', all: 'All dates', custom: 'Custom' };
 function title(preset: TerminalReportPreset) {
   const date = (value: string) => parseSalesDate(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
@@ -16,7 +16,7 @@ function title(preset: TerminalReportPreset) {
 }
 const details = (preset: TerminalReportPreset) => preset.tab === 'items' ? `${preset.unit ?? 'All currencies'} · ${preset.sort === 'gross' ? 'Sales amount' : 'Quantity'}` : '';
 
-export default function TerminalSavedReports({ walletId, network, current, visible, onApply }: Props) {
+export default function TerminalSavedReports({ onNotice, walletId, network, current, visible, onApply }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme.colors), [theme]);
   const scope = `${network}:${walletId}`;
@@ -53,7 +53,11 @@ export default function TerminalSavedReports({ walletId, network, current, visib
       const entries = remove ? await removeTerminalReportPreset(walletId, network, remove, isCurrent) : await saveTerminalReportPreset(walletId, network, current, isCurrent);
       if (isCurrent()) setState({ scope, ready: true, entries, error: '', busy: false });
     } catch (error) {
-      if (isCurrent()) setState(previous => ({ ...previous, busy: false, error: error instanceof Error && error.message === 'Report preset limit reached.' ? 'Save up to 10 reports. Remove one to save another.' : `Couldn’t ${remove ? 'remove' : 'save'} report. Try again.` }));
+      if (isCurrent()) {
+        const message = error instanceof Error && error.message === 'Report preset limit reached.' ? 'You can save 10 reports. Remove one to save another.' : `Couldn’t ${remove ? 'remove' : 'save'} this report. Try again.`;
+        if (onNotice) onNotice(message);
+        setState(previous => ({ ...previous, busy: false, error: onNotice ? '' : message }));
+      }
     } finally { mutation.current = false; }
   };
   return <View style={styles.root}>

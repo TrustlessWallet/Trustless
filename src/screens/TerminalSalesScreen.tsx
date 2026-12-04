@@ -7,7 +7,7 @@ import { useIsFocused } from '@react-navigation/native';
 import TerminalSheetHeader, { TerminalSheetInteractionContext } from './TerminalSheetHeader';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useTerminalNotice } from '../components/TerminalNotice';
+import { useAppNotice } from '../components/AppNotice';
 import { WalletQRCode, walletQRCardStyle } from '../components/WalletQRCode';
 import GlassIconButton from '../components/GlassIconButton';
 import { Text } from '../components/StyledText';
@@ -354,7 +354,7 @@ export default function TerminalSalesScreen({ walletId, network, onClose, visibl
   }, [showBackupPrompt, reminderKey]);
   const totals = useMemo(() => totalsFor(summary), [summary]);
   const detailKey = selected?.scope === scope ? `${scope}:${selected.id}` : '';
-  const notice = useTerminalNotice(detailKey || loadIdentity, visible && focused);
+  const notice = useAppNotice(detailKey || loadIdentity, visible && focused);
   const detail = detailState.key === detailKey ? detailState.sale ?? undefined : undefined;
   const canShowQr = !!detail && !detail.restored && detail.status === 'unknown' && detail.request.expiresAt > now && activeWallet?.id === walletId && visible && focused;
   const showingQr = canShowQr && qrKey === detailKey;

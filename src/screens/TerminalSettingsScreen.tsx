@@ -1,3 +1,4 @@
+import { useAppNotice } from '../components/AppNotice';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Modal, Pressable, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
@@ -21,6 +22,7 @@ type Props = { unit: TerminalUnit; onSelectUnit: (unit: TerminalUnit) => void; o
 const units: TerminalUnit[] = ['USD', 'EUR', 'CHF', 'sats', 'BTC'];
 
 export default function TerminalSettingsScreen({ unit, onSelectUnit, onClose, onOpenItems, onOpenReceipts, onOpenBackup, getTerminalDraft }: Props) {
+  const appNotice = useAppNotice();
   const { theme } = useTheme();
   const activeWallet = useActiveWallet();
   const focused = useIsFocused();
@@ -33,13 +35,13 @@ export default function TerminalSettingsScreen({ unit, onSelectUnit, onClose, on
   const { cashierState, cashierBusy, enableCashier, unlockCashier } = useWalletMode();
   const pro = useTerminalPro();
   const proGate = useTerminalProGate({ allowed: focused && cashierState === 'off' && !!activeWallet && activeWallet.type !== 'watch-only', scope: `${terminalNetwork(NETWORK_NAME)}:${activeWallet?.id}` });
-  const [cashierError, setCashierError] = useState('');
+
   const cashierPress = async () => {
-    setCashierError('');
+    appNotice.dismiss();
     try {
       if (cashierState === 'off') await enableCashier(getTerminalDraft);
       else await unlockCashier('terminal', getTerminalDraft);
-    } catch { setCashierError('Couldn’t save cashier mode. Please retry.'); }
+    } catch { appNotice.show('Couldn’t update cashier mode. Try again.'); }
   };
   const insets = useSafeAreaInsets();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
@@ -66,7 +68,7 @@ export default function TerminalSettingsScreen({ unit, onSelectUnit, onClose, on
   const scrollY = useRef(new Animated.Value(0)).current;
   const fadeOpacity = scrollY.interpolate({ inputRange: [0, 100], outputRange: [0, 1], extrapolate: 'clamp' });
   const styles = makeStyles(theme.colors);
-  return <><View pointerEvents={focused && !proGate.isOpen ? 'auto' : 'none'} style={styles.root}>
+  return <View style={{ flex: 1 }}><><View pointerEvents={focused && !proGate.isOpen ? 'auto' : 'none'} style={styles.root}>
     <Animated.View pointerEvents="none" style={[styles.scrollFade, { opacity: fadeOpacity }]}>
       <LinearGradient colors={[theme.colors.background, theme.colors.background + 'CC', theme.colors.background + '66', theme.colors.background + '00']} locations={[0, 0.4, 0.7, 1]} style={StyleSheet.absoluteFill} />
     </Animated.View>
@@ -101,8 +103,7 @@ export default function TerminalSettingsScreen({ unit, onSelectUnit, onClose, on
             <View style={styles.rowEnd}>{cashierBusy ? <ActivityIndicator size="small" color={theme.colors.bitcoin} /> : <Text allowFontScaling maxFontSizeMultiplier={2} style={styles.currentUnit}>{cashierState === 'off' ? 'Off' : 'On'}</Text>}<Feather name="chevron-right" size={24} color={theme.colors.primary} /></View>
           </TouchableOpacity>
         </View> : null}
-        {cashierError ? <Text allowFontScaling maxFontSizeMultiplier={2} style={styles.settingError}>{cashierError}</Text> : null}
-      </View>
+              </View>
     </Animated.ScrollView>
     <Modal visible={focused && currencyOpen} transparent animationType="none" onRequestClose={dismissCurrency}>
       <View style={styles.popoverBackdrop}>
@@ -117,7 +118,7 @@ export default function TerminalSettingsScreen({ unit, onSelectUnit, onClose, on
         </View>
       </View>
     </Modal>
-  </View>{proGate.proSheet}</>;
+  </View>{proGate.proSheet}</>{appNotice.pill}</View>;
 }
 
 function makeStyles(colors: { background: string; primary: string; surface: string; muted: string; border: string; bitcoin: string }) {

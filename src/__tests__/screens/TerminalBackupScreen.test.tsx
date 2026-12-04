@@ -8,7 +8,7 @@ import * as Picker from 'expo-document-picker';
 import * as Backup from '../../services/terminalBackup';
 const mockOptions = jest.fn();
 jest.mock('crypto', () => require('node:crypto'));
-jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true, useNavigation: () => ({ setOptions: mockOptions }) }));
+jest.mock('@react-navigation/native', () => ({ ...jest.requireActual('@react-navigation/native'), useIsFocused: () => true, useNavigation: () => ({ setOptions: mockOptions }) }));
 jest.mock('../../contexts/WalletContext', () => ({ useActiveWallet: jest.fn() }));
 jest.mock('../../contexts/WalletModeContext', () => ({ useWalletMode: jest.fn() }));
 jest.mock('../../contexts/ThemeContext', () => ({ useTheme: () => ({ theme: { colors: { background: '#fff', primary: '#000', surface: '#eee', muted: '#888', border: '#ccc', bitcoin: '#f90' } } }) }));

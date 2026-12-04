@@ -1,5 +1,6 @@
+import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useMemo } from 'react';
-import { View, StyleSheet, FlatList, TouchableOpacity, Alert, ActivityIndicator, SafeAreaView } from 'react-native';
+import { View, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, SafeAreaView } from 'react-native';
 import { Text } from '../components/StyledText';
 import { Feather } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -14,12 +15,14 @@ type navigation_prop = NativeStackNavigationProp<RootStackParamList, 'WalletSwit
 const WalletSwitcherScreen = () => {
     const navigation = useNavigation<navigation_prop>();
     const { wallets, activeWallet, switchWallet } = useWallet();
+  const appNotice = useAppNotice(activeWallet?.id ?? 'no-wallet');
     const { theme, isDark } = useTheme(); 
     const styles = useMemo(() => get_styles(theme), [theme]); 
     const [switching_to_wallet_id, set_switching_to_wallet_id] = useState<string | null>(null);
 
 
     const handle_switch_wallet = async (wallet_id: string) => {
+    appNotice.dismiss();
         if (switching_to_wallet_id) return;
         if (wallet_id === activeWallet?.id) {
             navigation.goBack();
@@ -30,7 +33,7 @@ const WalletSwitcherScreen = () => {
             await switchWallet(wallet_id);
             navigation.goBack();
         } catch (error) {
-            Alert.alert("Error", "Failed to switch wallet.");
+            appNotice.show("Couldn’t switch wallets. Try again.");
         } finally {
             set_switching_to_wallet_id(null);
         }
@@ -76,7 +79,7 @@ const WalletSwitcherScreen = () => {
     };
 
     return (
-        <SafeAreaView style={styles.container}>
+        <View style={{ flex: 1 }}><SafeAreaView style={styles.container}>
             <FlatList
                 data={wallets}
                 renderItem={render_wallet_item}
@@ -91,7 +94,7 @@ const WalletSwitcherScreen = () => {
                     <Text style={styles.add_button_text}>Add wallet</Text>
                 </TouchableOpacity>
             </View>
-        </SafeAreaView>
+        </SafeAreaView>{appNotice.pill}</View>
     );
 };
 
