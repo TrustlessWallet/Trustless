@@ -10,6 +10,17 @@ import { useTheme } from '../contexts/ThemeContext';
 // An explicit visibility flag supports nested Terminal routes and native modals.
 export function useAppNotice(scope = 'screen', visible?: boolean) {
   const navigation = useContext(NavigationContext);
+  // Observe the keyboard while the screen is mounted, before a notice exists.
+  const [keyboardFrame, setKeyboardFrame] = useState<number | null>(() => Keyboard.metrics?.()?.screenY ?? null);
+  useEffect(() => {
+    const changed = (event: import('react-native').KeyboardEvent) => setKeyboardFrame(event.endCoordinates.screenY);
+    const subscriptions = [
+      Keyboard.addListener('keyboardDidShow', changed),
+      Keyboard.addListener('keyboardWillChangeFrame', changed),
+      Keyboard.addListener('keyboardDidHide', () => setKeyboardFrame(null)),
+    ];
+    return () => subscriptions.forEach(subscription => subscription.remove());
+  }, []);
   const [focused, setFocused] = useState(() => navigation?.isFocused() ?? true);
   const [foreground, setForeground] = useState(AppState.currentState !== 'background');
   const shown = (visible ?? focused) && foreground;
@@ -51,17 +62,17 @@ export function useAppNotice(scope = 'screen', visible?: boolean) {
     }
   }, [revision]);
   return { show, dismiss, pill: shown && notice?.revision === revision
-    ? <AppNotice key={notice.id} message={notice.message} dismiss={dismiss} /> : null };
+    ? <AppNotice keyboardFrame={keyboardFrame} key={notice.id} message={notice.message} dismiss={dismiss} /> : null };
 }
 
 // This fills the local screen, including form sheets. Window measurements avoid
 // double keyboard offsets when a parent already uses KeyboardAvoidingView.
-export function AppNotice({ message, dismiss }: { message: string; dismiss: () => void }) {
+export function AppNotice({ message, dismiss, keyboardFrame }: { message: string; dismiss: () => void; keyboardFrame?: number | null }) {
   const { theme } = useTheme();
   const { bottom = 0, left = 0, right = 0 } = useSafeAreaInsets();
   const host = useRef<View>(null);
   const [keyboardOverlap, setKeyboardOverlap] = useState(0);
-  const keyboardTop = useRef<number | null>(Keyboard.metrics?.()?.screenY ?? null);
+  const keyboardTop = useRef<number | null>(keyboardFrame ?? Keyboard.metrics?.()?.screenY ?? null);
   const [preferences, setPreferences] = useState<{ reduced: boolean; screenReader: boolean } | null>(null);
   const offset = useRef(new Animated.Value(36)).current;
   const opacity = useRef(new Animated.Value(0)).current;
@@ -72,6 +83,9 @@ export function AppNotice({ message, dismiss }: { message: string; dismiss: () =
       setKeyboardOverlap(keyboardTop.current === null ? 0 : Math.max(0, y + height - keyboardTop.current));
     });
   }, []);
+  useEffect(() => {
+    if (keyboardFrame !== undefined) { keyboardTop.current = keyboardFrame; measure(); }
+  }, [keyboardFrame, measure]);
   useEffect(() => {
     const change = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillChangeFrame' : 'keyboardDidShow', event => {
       keyboardTop.current = event.endCoordinates.screenY; measure();

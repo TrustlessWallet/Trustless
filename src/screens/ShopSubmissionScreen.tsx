@@ -109,7 +109,7 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
   function button(title: string, press: () => void, primary = false, selected?: boolean) {
     const compact = selected !== undefined;
     return <TouchableOpacity key={title} accessibilityRole="button" accessibilityState={{ disabled: busy, selected }} disabled={busy} onPress={press}
-      style={[styles.button, !compact && { minHeight: 56 }, primary && { borderWidth: 0 }, { borderColor: selected ? colors.bitcoin : colors.border, backgroundColor: primary ? colors.primary : colors.surface }]}>
+      style={[styles.button, !compact && { minHeight: 56 }, primary && { borderWidth: 0 }, { borderColor: selected ? colors.bitcoin : compact ? colors.border : colors.primary, backgroundColor: primary ? colors.primary : 'transparent' }]}>
       {busy && primary && <ActivityIndicator style={{ position: 'absolute', left: 16 }} color={colors.inversePrimary} />}
       <Text style={{ color: primary ? colors.inversePrimary : colors.primary, fontFamily: compact ? 'SpaceMono-Regular' : 'SpaceMono-Bold', fontSize: compact ? 14 : 16 }}>{title}</Text>
     </TouchableOpacity>;
@@ -261,7 +261,9 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
 
         {copy('Tap the map at your entrance. Confirm the pin to check BTC Map for nearby shops.')}
         <View style={{ marginHorizontal: -24 }}><TerminalSearchInput label="Search street and city" value={query} onChangeText={setQuery} onSubmit={() => locate(true)} /></View>
-        <View style={styles.wrap}>{button('Use my location', () => locate(false))}</View>
+        <TouchableOpacity accessibilityRole="button" disabled={busy} onPress={() => locate(false)} style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, marginTop: -14 }}>
+          <Feather name="navigation" size={16} color={colors.primary} /><Text style={{ color: colors.primary, fontSize: 13 }}>Use my location</Text>
+        </TouchableOpacity>
         <MapView ref={map} style={[styles.map, { borderWidth: 1, borderColor: colors.primary }]} initialRegion={d.pin ? focusRegion(d.pin) : { latitude: 20, longitude: 0, latitudeDelta: 110, longitudeDelta: 110 }}
           onPress={e => { if (!locked.current) setPin(e.nativeEvent.coordinate); }}>{d.pin && <Marker key={d.pin.latitude + ',' + d.pin.longitude} coordinate={d.pin} />}</MapView>
         {d.pin && copy(`${d.pin.latitude.toFixed(5)}, ${d.pin.longitude.toFixed(5)}`)}
