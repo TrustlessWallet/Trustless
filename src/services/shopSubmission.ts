@@ -74,11 +74,15 @@ export async function sendShop(token: string, draft: ShopDraft): Promise<{ id: n
   return { id: res.body.id };
 }
 export type OpenShop = { id: number; lat: number; lon: number; name: string; ticket_url?: string };
-export async function openShops(): Promise<OpenShop[]> {
-  const res = await request('/place-submissions?source=user');
+async function searchShops(path: string): Promise<OpenShop[]> {
+  const res = await request(path);
   if (!res.ok || !Array.isArray(res.body)) throw new Error('Review status unavailable.');
   return res.body.filter(row => Number.isSafeInteger(row?.id) && typeof row.name === 'string' &&
     Number.isFinite(row.lat) && Number.isFinite(row.lon));
+}
+export function openShops() { return searchShops('/place-submissions?source=user'); }
+export function nearbyPlaces(pin: Pin) {
+  return searchShops(`/places/search/?lat=${pin.latitude}&lon=${pin.longitude}&radius_km=0.08`);
 }
 export function reviewTicket(row: OpenShop) {
   return row.ticket_url && /^https:\/\/gitea\.btcmap\.org\/teambtcmap\/btcmap-data\/issues\/\d+$/.test(row.ticket_url) ? row.ticket_url : undefined;

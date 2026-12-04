@@ -10,9 +10,8 @@ import { StyledInput } from '../components/StyledInput';
 import { useAppNotice } from '../components/AppNotice';
 import GlassIconButton from '../components/GlassIconButton';
 import { useTheme } from '../contexts/ThemeContext';
-import { readMapSnapshot } from '../services/mapSnapshot';
 import { loadTerminalReceiptBranding } from '../services/terminalReceiptBranding';
-import { emptyDraft, nearby, openShops, Pin, readShop, reviewTicket, saveShop, sendShop, ShopDraft, ShopRecord, signIn, signOut } from '../services/shopSubmission';
+import { emptyDraft, nearby, nearbyPlaces, openShops, Pin, readShop, reviewTicket, saveShop, sendShop, ShopDraft, ShopRecord, signIn, signOut } from '../services/shopSubmission';
 import TerminalSheetHeader from './TerminalSheetHeader';
 
 type Props = { walletId: string; initialPin?: Pin; onClose: () => void };
@@ -145,14 +144,14 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
     const pin = d.pin;
     if (checked) { move(editing ? 'review' : 'details'); setEditing(false); return; }
     void run(async () => {
-      const [snapshot, pending] = await Promise.all([readMapSnapshot(), openShops().catch(() => null)]);
+      const [published, pending] = await Promise.all([nearbyPlaces(pin).catch(() => null), openShops().catch(() => null)]);
       if (!live.current) return;
-      const places = (snapshot?.elements ?? []).filter(p => nearby(pin, Number(p.lat), Number(p.lon))).map(p => ({
-        name: p.tags?.name || 'Mapped place', url: 'https://btcmap.org/merchant/' + encodeURIComponent(p.id),
+      const places = (published ?? []).map(p => ({
+        name: p.name || 'Mapped place', url: 'https://btcmap.org/merchant/' + encodeURIComponent(p.id),
       }));
       const submissions = (pending ?? []).filter(p => nearby(pin, p.lat, p.lon)).map(p => ({ name: p.name + ' · submitted', url: reviewTicket(p) }));
       setChecked(true); setMatches([...places, ...submissions]);
-      if (!pending || !snapshot) setIssue('Some nearby listings could not be checked. Confirm the pin to continue.');
+      if (!pending || !published) setIssue('Some nearby listings could not be checked. Confirm the pin to continue.');
       else if (!places.length && !submissions.length) { move(editing ? 'review' : 'details'); setEditing(false); }
     }, 'Couldn’t check nearby shops. Try again.');
   }
@@ -181,13 +180,13 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
     if (!record || !d?.pin) return;
     const pin = d.pin;
     void run(async () => {
-      const [rows, snapshot] = await Promise.all([openShops(), readMapSnapshot()]);
-      const published = snapshot?.elements.find(place => place.tags?.name?.trim().toLowerCase() === d.name.trim().toLowerCase() && nearby(pin, Number(place.lat), Number(place.lon)));
-      if (live.current && published) setListed({ name: published.tags?.name || d.name, url: 'https://btcmap.org/merchant/' + published.id });
+      const [rows, places] = await Promise.all([openShops(), nearbyPlaces(pin)]);
+      const published = places.find(place => place.name.trim().toLowerCase() === d.name.trim().toLowerCase());
+      if (live.current && published) setListed({ name: published.name, url: 'https://btcmap.org/merchant/' + published.id });
       if (!live.current) return;
       const row = record.id ? rows.find(r => r.id === record.id) : rows.find(r => r.name === d.name.trim() && nearby(pin, r.lat, r.lon));
       setTicket(row ? reviewTicket(row) ?? '' : '');
-      setStatus(row ? (record.id ? 'Your submission is open for review.' : 'A similar submission is open. Check it before submitting again.') : 'No matching open submission found. Check the map before submitting again.');
+      setStatus(published ? 'A shop with this name is on the map near your pin. Open it to verify the listing.' : row ? (record.id ? 'Your submission is open for review.' : 'A similar submission is open. Check it before submitting again.') : 'No matching open submission found. Check the map before submitting again.');
       setRetryConfirmed(!published && !row && !record.id);
     }, 'Couldn’t check BTC Map. Try again later.');
   }
@@ -234,7 +233,7 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
         {button('Sign in and submit', () => void run(submit, 'Couldn’t save submission progress on this device.'), true)}
         {button('Create a BTC Map account', () => open('https://btcmap.org/signup'))}
       </> : record.step === 'location' ? <>
-        {copy('Tap the map at your entrance. Customers will use this pin to find you.')}
+        {copy('Tap the map at your entrance. Confirm the pin to check BTC Map for nearby shops.')}
         {field('Search street and city', query, setQuery)}
         <View style={styles.wrap}>{button('Find address', () => locate(true))}{button('Use my location', () => locate(false))}</View>
         <MapView ref={map} style={styles.map} initialRegion={d.pin ? focusRegion(d.pin) : { latitude: 20, longitude: 0, latitudeDelta: 110, longitudeDelta: 110 }}
