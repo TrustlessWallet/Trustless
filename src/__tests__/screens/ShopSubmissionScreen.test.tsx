@@ -36,6 +36,7 @@ it('restores a reviewed draft, persists uncertainty before posting, and reopens 
   expect(await readShop(wallet)).toEqual({ draft, step: 'review', outcome: 'uncertain' });
   view.unmount();
   const reopened = render(<ShopSubmissionScreen walletId={wallet} onClose={jest.fn()} />);
+  fireEvent.press(await reopened.findByText('Cafe'));
   expect(await reopened.findByText('Check submission')).toBeTruthy();
   expect(request).toHaveBeenCalledTimes(3);
 });
@@ -70,4 +71,12 @@ it('walks an owner from a confirmed pin to a receipt without saving credentials'
   expect(await view.findByText('Confirm location')).toBeTruthy();
   expect((await readShop(wallet))?.draft.name).toBe('');
   expect((await readShopReceipts(wallet))[0].id).toBe(8);
+  fireEvent.press(view.getByLabelText('Back'));
+  fireEvent.press(view.getByText('Corner Cafe'));
+  expect(await view.findByText('Check submission')).toBeTruthy();
+  fireEvent.press(view.getByLabelText('Back'));
+  fireEvent.press(view.getByText('Continue draft'));
+  expect(await view.findByText('Confirm location')).toBeTruthy();
+  expect((await readShop(wallet))?.draft.name).toBe('');
+
 });
