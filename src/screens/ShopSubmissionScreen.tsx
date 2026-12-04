@@ -270,8 +270,8 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
         {button('Edit details', () => { setEditing(true); move('details'); })}
         {button('Continue to BTC Map sign-in', () => { setIssue(''); setAuth(true); }, true)}
       </>}
-      
-      
+
+
     </Animated.ScrollView>{notice.pill}
   </KeyboardAvoidingView>;
 }
