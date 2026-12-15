@@ -1,7 +1,9 @@
+import * as Location from 'expo-location';
+jest.mock('expo-location', () => ({ requestForegroundPermissionsAsync: jest.fn(), geocodeAsync: jest.fn() }));
 import React from 'react';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import ShopSubmissionScreen from '../../screens/ShopSubmissionScreen';
-import { emptyDraft, readShopReceipts, readShop, saveShop } from '../../services/shopSubmission';
+import { archiveShop, emptyDraft, readShopReceipts, readShop, saveShop } from '../../services/shopSubmission';
 
 const mockSetOptions = jest.fn();
 jest.mock('@react-navigation/native', () => ({ ...jest.requireActual('@react-navigation/native'), useIsFocused: () => true, useNavigation: () => ({ setOptions: mockSetOptions }) }));
@@ -53,8 +55,8 @@ it('walks an owner from a confirmed pin to a receipt without saving credentials'
   global.fetch = request as typeof fetch;
   const view = render(<ShopSubmissionScreen walletId={wallet} onClose={jest.fn()} />);
   fireEvent.press(await view.findByText('Confirm location'));
-  await view.findByText('Some nearby listings could not be checked. Confirm the pin to continue.');
-  fireEvent.press(view.getByText('Confirm location'));
+  await view.findByText('Couldn’t check all nearby listings.');
+  fireEvent.press(view.getByText('Continue anyway'));
   fireEvent.changeText(await view.findByLabelText('Public shop name'), 'Corner Cafe');
   fireEvent.press(view.getByText('Cafe'));
   fireEvent.press(view.getByText('Lightning'));
@@ -79,4 +81,116 @@ it('walks an owner from a confirmed pin to a receipt without saving credentials'
   expect(await view.findByText('Confirm location')).toBeTruthy();
   expect((await readShop(wallet))?.draft.name).toBe('');
 
+});
+const shop = { ...emptyDraft, pin: { latitude: 42, longitude: 10 }, name: 'North', category: 'cafe', lightning: true };
+function mockResults(rows: unknown, places: unknown) {
+  global.fetch = jest.fn(async (url: string) => ({
+    ok: true, status: 200, json: async () => url.includes('?source=') ? rows : places,
+  } as Response)) as typeof fetch;
+}
+
+it('keeps retry eligibility on the checked receipt and returns to a real editable draft', async () => {
+  const wallet = 'merchant-retry';
+  await archiveShop(wallet, { step: 'review', draft: { ...shop, name: 'South' }, outcome: 'received', id: 20 });
+  await saveShop(wallet, { step: 'review', draft: shop, outcome: 'uncertain' });
+  mockResults([], []);
+  const view = render(<ShopSubmissionScreen walletId={wallet} onClose={jest.fn()} />);
+  fireEvent.press(await view.findByText('North'));
+  fireEvent.press(view.getByText('Check submission'));
+  await view.findByText('Review before retrying');
+  fireEvent.press(view.getByLabelText('Back'));
+  fireEvent.press(view.getByText('South'));
+  expect(view.queryByText('Review before retrying')).toBeNull();
+  expect(view.queryByText(/new attempt/)).toBeNull();
+  fireEvent.press(view.getByLabelText('Back'));
+  fireEvent.press(view.getByText('North'));
+  expect(view.queryByText('Review before retrying')).toBeNull();
+  fireEvent.press(view.getByText('Check submission'));
+  fireEvent.press(await view.findByText('Review before retrying'));
+  expect(view.getByText('Edit details')).toBeTruthy();
+  expect(await readShop(wallet)).toEqual({ step: 'review', draft: shop });
+  expect(global.fetch).toHaveBeenCalledTimes(4);
+});
+
+it.each([
+  [null, [], /Couldn’t check all/],
+  [[], [{ id: 4, name: 'NORTH', lat: 42, lon: 10 }], /same name/],
+  [[{ id: 8, name: 'North', lat: 42, lon: 10 }], [], /similar submission/],
+] as const)('does not offer a blind retry for incomplete or matching results %#', async (rows, places, message) => {
+  const wallet = 'merchant-status';
+  await saveShop(wallet, { step: 'review', draft: shop, outcome: 'uncertain' });
+  mockResults(rows, places);
+  const view = render(<ShopSubmissionScreen walletId={wallet} onClose={jest.fn()} />);
+  fireEvent.press(await view.findByText('North'));
+  fireEvent.press(view.getByText('Check submission'));
+  await view.findByText(message);
+  expect(view.queryByText('Review before retrying')).toBeNull();
+});
+
+it('restores the original reviewed fields on back and rejects invalid changes', async () => {
+  const wallet = 'merchant-edit';
+  await saveShop(wallet, { step: 'review', draft: shop });
+  const view = render(<ShopSubmissionScreen walletId={wallet} onClose={jest.fn()} />);
+  fireEvent.press(await view.findByText('Edit details'));
+  fireEvent.changeText(view.getByLabelText('Public shop name'), '  ');
+  fireEvent.press(view.getByText('Review shop'));
+  await view.findByText('Enter the public shop name.');
+  fireEvent.press(view.getByLabelText('Back'));
+  expect(view.getByText('North')).toBeTruthy();
+  expect(await readShop(wallet)).toEqual({ draft: shop, step: 'review' });
+});
+
+it('requires a deliberate pin and handles an empty search without a network call', async () => {
+  mockResults([], []);
+  const view = render(<ShopSubmissionScreen walletId="no-pin" initialPin={shop.pin} onClose={jest.fn()} />);
+  fireEvent.press(await view.findByLabelText('Search address'));
+  await view.findByText('Enter a street and city to search.');
+  fireEvent.press(view.getByText('Confirm location'));
+  await view.findByText('Tap the map to place your shop first.');
+  expect(global.fetch).not.toHaveBeenCalled();
+});
+
+it('recovers from denied GPS, searches an address and keeps matches from partially valid results', async () => {
+  const wallet = 'merchant-locate';
+  (Location.requestForegroundPermissionsAsync as jest.Mock).mockResolvedValueOnce({ granted: false });
+  (Location.geocodeAsync as jest.Mock).mockResolvedValueOnce([shop.pin]);
+  mockResults([{ name: 'Pending', id: 8, lat: 42, lon: 10 }], [null, { name: 'Listed', id: 9, lat: 42, lon: 10 }]);
+  const view = render(<ShopSubmissionScreen walletId={wallet} onClose={jest.fn()} />);
+  fireEvent.press(await view.findByText('Use my location'));
+  await view.findByText(/Location access is off/);
+  fireEvent.changeText(view.getByLabelText('Search street and city'), 'Street, City');
+  fireEvent.press(view.getByLabelText('Search address'));
+  await view.findByText('42.00000, 10.00000');
+  fireEvent.press(view.getByText('Confirm location'));
+  await view.findByText('Pending · submitted');
+  expect(view.getByText('Listed')).toBeTruthy();
+  expect(view.getByText('Check nearby again')).toBeTruthy();
+  mockResults([], []);
+  fireEvent.press(view.getByText('Check nearby again'));
+  await view.findByLabelText('Public shop name');
+  expect(view.queryByText('Listed')).toBeNull();
+});
+
+it('waits for the original POST when the sheet reopens mid-delivery', async () => {
+  const wallet = 'merchant-in-flight';
+  await saveShop(wallet, { step: 'review', draft: shop });
+  let finish!: () => void;
+  const pending = new Promise<void>(resolve => { finish = resolve; });
+  const request = jest.fn(async (url: string) => {
+    if (url.endsWith('/place-submissions')) await pending;
+    const body = url.endsWith('/tokens') ? { token: 'temporary' } : { origin: 'user', id: 33 };
+    return { ok: true, status: 200, json: async () => body } as Response;
+  });
+  global.fetch = request as typeof fetch;
+  const view = render(<ShopSubmissionScreen walletId={wallet} onClose={jest.fn()} />);
+  fireEvent.press(await view.findByText('Continue to BTC Map sign-in'));
+  fireEvent.changeText(view.getByLabelText('BTC Map username'), 'account');
+  fireEvent.changeText(view.getByLabelText('BTC Map password'), 'example-secret');
+  fireEvent.press(view.getByText('Sign in and submit'));
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  view.unmount();
+  const next = render(<ShopSubmissionScreen walletId={wallet} onClose={jest.fn()} />);
+  finish();
+  await next.findByText('Submission #33');
+  expect(request.mock.calls.filter(([url]) => url.endsWith('/place-submissions'))).toHaveLength(1);
 });

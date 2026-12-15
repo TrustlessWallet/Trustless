@@ -797,7 +797,7 @@ export default function TerminalScreen({ visible = true, onExit }: { visible?: b
       {({ navigation }) => <TerminalSettingsScreen unit={unit} onSelectUnit={selectUnit} getTerminalDraft={getTerminalDraft} onOpenItems={() => navigation.navigate('Items')} onOpenReceipts={() => navigation.navigate('ReceiptSettings')} onOpenShop={() => navigation.navigate('ShopSubmission')} onOpenBackup={() => navigation.navigate('Backup')} onClose={() => navigation.goBack()} />}
     </TerminalStack.Screen>
     <TerminalStack.Screen name="ShopSubmission" options={sheetOptions}>
-      {({ navigation }) => activeWallet && cashierState === 'off' ? <ShopSubmissionScreen walletId={activeWallet.id} onClose={() => navigation.goBack()} /> : null}
+      {({ navigation }) => activeWallet && activeWallet.type !== 'watch-only' && network === 'mainnet' && cashierState === 'off' ? <ShopSubmissionScreen key={activeWallet.id} walletId={activeWallet.id} onClose={() => navigation.goBack()} /> : null}
     </TerminalStack.Screen>
     <TerminalStack.Screen name="Sales"  options={sheetOptions}>
       {({ navigation }) => activeWallet ? <SalesRoute walletId={activeWallet.id} network={network} rootVisible={visible} onClose={() => navigation.goBack()} onOpenBackup={() => navigation.navigate('Backup')} onOpenReports={selection => navigation.navigate('Reports', { walletId: activeWallet.id, network, selection })} onOpenSale={sale => navigation.navigate('SaleDetails', { walletId: activeWallet.id, network, sale })} /> : null}
