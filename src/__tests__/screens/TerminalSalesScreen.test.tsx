@@ -7,7 +7,7 @@ import * as receiptService from '../../services/terminalReceipt';
 import * as pdfReceiptService from '../../services/terminalReceiptPdfShare';
 import * as refundStore from '../../services/terminalRefunds';
 import React from 'react';
-import { RefreshControl } from 'react-native';
+import { AccessibilityInfo, RefreshControl } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import TerminalSalesScreen from '../../screens/TerminalSalesScreen';
@@ -428,6 +428,8 @@ it('reopens the original QR and hides it when payment is pending', async () => {
 });
 
 it('keeps an expired invoice out of the QR viewer and reports a payment check separately from its actions', async () => {
+  // Exercise explicit dismissal here. AppNotice tests drive animation time separately.
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
   const saved = await recordTerminalSale({ ...request('expired'), createdAt: now - 120000, expiresAt: now - 60000 });
   validateTerminalInvoice.mockResolvedValue(saved.request.expiresAt);
   verifyTerminalInvoice.mockResolvedValue({ status: 'unknown' });
