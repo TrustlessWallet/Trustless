@@ -25,6 +25,17 @@ import { authenticate_transaction_action } from '../services/authState';
 
 
 export const WithdrawToOnchainScreen: React.FC = () => {
+    const { activeWallet, isLightningInitialized } = useWallet();
+    return <TransferForm key={JSON.stringify([activeWallet?.id, isLightningInitialized])} />;
+};
+
+const TransferForm = () => {
+    const mounted = React.useRef(true);
+    const submitting = React.useRef(false);
+    useEffect(() => {
+        mounted.current = true;
+        return () => { mounted.current = false; };
+    }, []);
     const navigation = useNavigation<any>();
     const { theme } = useTheme();
     const styles = useMemo(() => getStyles(theme), [theme]);
@@ -38,6 +49,8 @@ export const WithdrawToOnchainScreen: React.FC = () => {
     const {
         activeWallet,
         isLightningInitialized,
+        lightningInitError,
+        retryLightning,
         lightningBalance,
         prepareWithdrawToOnchain,
         withdrawToOnchain,
@@ -61,9 +74,12 @@ export const WithdrawToOnchainScreen: React.FC = () => {
 
     useEffect(() => {
         if (activeWallet) {
-            setOwnAddress(activeWallet.address);
+            if (activeWallet.address !== ownAddress) {
+                setOwnAddress(activeWallet.address);
+                if (destMode === 'own') resetReviewState();
+            }
         }
-    }, [activeWallet]);
+    }, [activeWallet?.address]);
 
     useEffect(() => {
         const fetchFeeEstimates = async () => {
@@ -73,23 +89,15 @@ export const WithdrawToOnchainScreen: React.FC = () => {
                 const sampleAmount = 10000;
                 const sampleAddress = activeWallet.address;
 
-                const estimates = await Promise.all([
-                    prepareWithdrawToOnchain(sampleAddress, sampleAmount, 'slow').catch(() => null),
-                    prepareWithdrawToOnchain(sampleAddress, sampleAmount, 'normal').catch(() => null),
-                    prepareWithdrawToOnchain(sampleAddress, sampleAmount, 'fast').catch(() => null)
-                ]);
-
-                // Find the first request that successfully returned data
-                const validEstimate = estimates.find(e => e && e.prepareResponse);
-                if (!validEstimate) return;
-
-                const quote = validEstimate.prepareResponse?.paymentMethod?.inner?.feeQuote;
-
-                // Extract all three tiers from the single successful payload
+                const estimate = await prepareWithdrawToOnchain(sampleAddress, sampleAmount, 'normal');
+                const quote = estimate.prepareResponse?.paymentMethod?.inner?.feeQuote;
+                if (!mounted.current || !quote?.speedSlow || !quote.speedMedium || !quote.speedFast) return;
+                const fee = (tier: typeof quote.speedSlow) =>
+                    Number(tier.l1BroadcastFeeSat) + Number(tier.userFeeSat ?? 0);
                 setFeeEstimates({
-                    slow: Number(quote?.speedSlow?.l1BroadcastFeeSat || 0),
-                    normal: Number(quote?.speedMedium?.l1BroadcastFeeSat || 0),
-                    fast: Number(quote?.speedFast?.l1BroadcastFeeSat || 0)
+                    slow: fee(quote.speedSlow),
+                    normal: fee(quote.speedMedium),
+                    fast: fee(quote.speedFast)
                 });
             } catch (error) {
                 console.error('Failed to fetch fee estimates:', error);
@@ -97,32 +105,35 @@ export const WithdrawToOnchainScreen: React.FC = () => {
         };
 
         fetchFeeEstimates();
-    }, [activeWallet, isLightningInitialized]);
+    }, [activeWallet?.id, isLightningInitialized]);
 
     useEffect(() => {
         if (reviewStatus === 'reviewed') {
-            setTimeout(() => {
+            const timer = setTimeout(() => {
                 if (scrollViewRef.current) {
                     scrollViewRef.current.scrollToEnd({ animated: true });
                 }
             }, 150);
+            return () => clearTimeout(timer);
         }
     }, [reviewStatus]);
 
     const activeDestination = destMode === 'own' ? ownAddress : customAddress;
 
+    const revision = React.useRef(0);
     const resetReviewState = () => {
+        revision.current++;
         setTxMetrics(null);
         setCalculationError(null);
         setReviewStatus('idle');
     };
 
     const handleAmountChange = (val: string) => {
-        const numericStr = val.replace(/[^0-9]/g, '');
-        setAmountStr(numericStr);
+        setAmountStr(val);
         resetReviewState();
 
-        setLocalValidationErr(null);
+        setLocalValidationErr(val && (!/^\d+$/.test(val) || !Number.isSafeInteger(Number(val)))
+            ? 'Enter a whole number of sats.' : null);
     };
 
     const handleReview = async () => {
@@ -139,12 +150,14 @@ export const WithdrawToOnchainScreen: React.FC = () => {
             return;
         }
 
+        const request = ++revision.current;
         setReviewStatus('reviewing');
         setCalculationError(null);
 
         try {
             const estimate = await prepareWithdrawToOnchain(activeDestination, amountSats, selectedFeeTier);
 
+            if (!mounted.current || request !== revision.current) return;
             let totalFeeSats = Math.ceil((estimate.senderFeeMsat + estimate.recipientFeeMsat) / 1000);
 
             if (totalFeeSats === 0 && estimate.prepareResponse) {
@@ -177,6 +190,7 @@ export const WithdrawToOnchainScreen: React.FC = () => {
             setTxMetrics({ totalFeeSats, prepareResponse: estimate.prepareResponse });
             setReviewStatus('reviewed');
         } catch (err: any) {
+            if (!mounted.current || request !== revision.current) return;
             let errorMsg = err.message || "Could not prepare the withdrawal transaction.";
             if (errorMsg.toLowerCase().includes("invalidinput") || errorMsg.toLowerCase().includes("invalid input")) {
                 errorMsg = "Amount is too low";
@@ -187,14 +201,16 @@ export const WithdrawToOnchainScreen: React.FC = () => {
     };
 
     const handleExecuteWithdrawal = async () => {
-        if (!txMetrics || !activeWallet || !activeDestination) return;
-
-        const authenticated = await authenticate_transaction_action('Authorize Lightning to On-Chain swap');
-        if (!authenticated) return;
-
+        if (!txMetrics || !activeWallet || !activeDestination || submitting.current) return;
+        const request = revision.current;
+        submitting.current = true;
         setExecuting(true);
         try {
+            const authenticated = await authenticate_transaction_action('Authorize Lightning to On-Chain swap');
+            if (!authenticated || !mounted.current || request !== revision.current) return;
             await withdrawToOnchain(txMetrics.prepareResponse, selectedFeeTier);
+            resetReviewState();
+            setAmountStr('');
             triggerRefresh();
             Alert.alert(
                 "Withdrawal initiated",
@@ -204,6 +220,7 @@ export const WithdrawToOnchainScreen: React.FC = () => {
         } catch (err: any) {
             Alert.alert("Withdrawal failed", err.message || "Failed to execute swap.");
         } finally {
+            submitting.current = false;
             setExecuting(false);
         }
     };
@@ -244,7 +261,7 @@ export const WithdrawToOnchainScreen: React.FC = () => {
     };
 
     const displayError = localValidationErr || calculationError;
-    const canReview = amountStr.length > 0 && !localValidationErr && activeDestination && parseInt(amountStr, 10) >= MIN_WITHDRAW_SATS;
+    const canReview = !executing && amountStr.length > 0 && !localValidationErr && activeDestination && parseInt(amountStr, 10) >= MIN_WITHDRAW_SATS;
 
     return (
         <SafeAreaView style={styles.container} edges={['bottom', 'left', 'right']}>
@@ -257,6 +274,13 @@ export const WithdrawToOnchainScreen: React.FC = () => {
                     bounces={false}
                 >
 
+                    {!isLightningInitialized && !!lightningInitError && (
+                        <TouchableOpacity accessibilityRole="button" onPress={() => {
+                            void retryLightning().catch(() => Alert.alert('Couldn’t reconnect to Lightning.'));
+                        }}>
+                            <Text style={styles.statusText}>Couldn’t connect to Lightning. Tap to retry.</Text>
+                        </TouchableOpacity>
+                    )}
                     <View style={styles.balanceContainer}>
                         <Text style={styles.balanceLabel}>Available to withdraw</Text>
                         <Text style={styles.balanceText}>
@@ -268,12 +292,14 @@ export const WithdrawToOnchainScreen: React.FC = () => {
                         <Text style={styles.label}>Withdraw to</Text>
                         <View style={styles.toggleContainer}>
                             <TouchableOpacity
+                                disabled={executing}
                                 style={[styles.toggleButton, destMode === 'own' && styles.toggleButtonActive]}
                                 onPress={() => { setDestMode('own'); resetReviewState(); }}
                             >
                                 <Text style={[styles.toggleText, destMode === 'own' && styles.toggleTextActive]}>My wallet</Text>
                             </TouchableOpacity>
                             <TouchableOpacity
+                                disabled={executing}
                                 style={[styles.toggleButton, destMode === 'custom' && styles.toggleButtonActive]}
                                 onPress={() => { setDestMode('custom'); resetReviewState(); }}
                             >
@@ -295,6 +321,7 @@ export const WithdrawToOnchainScreen: React.FC = () => {
                             <View style={styles.customAddressWrapper}>
                                 <Text style={styles.label}>Address</Text>
                                 <StyledInput
+                                    editable={!executing}
                                     value={customAddress}
                                     onChangeText={(t) => { setCustomAddress(t); resetReviewState(); }}
                                     placeholder="bc1q..."
@@ -304,6 +331,7 @@ export const WithdrawToOnchainScreen: React.FC = () => {
                                     rightElement={
                                         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                                             <TouchableOpacity
+                                                disabled={executing}
                                                 onPress={async () => {
                                                     const text = await Clipboard.getStringAsync();
                                                     if (text) {
@@ -316,7 +344,7 @@ export const WithdrawToOnchainScreen: React.FC = () => {
                                                 <Feather name="clipboard" size={20} color={theme.colors.primary} />
                                             </TouchableOpacity>
 
-                                            <TouchableOpacity onPress={() => {
+                                            <TouchableOpacity disabled={executing} onPress={() => {
                                                 const params = {
                                                     onScanSuccess: (data: string) => {
                                                         setCustomAddress(data);

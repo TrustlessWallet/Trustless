@@ -326,8 +326,7 @@ const ReceiveScreen = () => {
   const currentLnString = (appliedAmountSats === 0 && lightningAddress) ? lightningAddress : lightningInvoice;
   const qrEncodeString = (appliedAmountSats === 0 && lightningAddress) ? `lightning:${lightningAddress}` : lightningInvoice;
 
-  const rawAmountNum = parseFloat(modalAmountStr.replace(',', '.'));
-  const isAmountValid = !isNaN(rawAmountNum) && rawAmountNum >= 0;
+  const isAmountValid = /^\d+$/.test(modalAmountStr) && Number.isSafeInteger(Number(modalAmountStr));
   const isAddressValid = addressUsername.trim().length > 0 && (!lightningAddress || addressUsername.trim().toLowerCase() !== lightningAddress.split('@')[0]);
 
   const memoizedOnchainQR = useMemo(() => {

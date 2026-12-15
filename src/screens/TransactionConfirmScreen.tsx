@@ -1,3 +1,4 @@
+import { calculateTransactionMetrics } from '../services/bitcoin';
 import React, { useState, useEffect, useMemo } from 'react';
 import { View, StyleSheet, TouchableOpacity, ActivityIndicator, TextInput, ScrollView, Alert } from 'react-native';
 import { Text } from '../components/StyledText';
@@ -13,7 +14,7 @@ import { authenticate_transaction_action } from '../services/authState';
 
 
 type RoutePropType = RouteProp<RootStackParamList, 'TransactionConfirm'>;
-const DUST_LIMIT = 546;
+
 
 const formatBtc = (sats: number) => (sats / 100000000).toFixed(8);
 
@@ -45,18 +46,15 @@ const TransactionConfirmScreen = () => {
     const amountInSatoshis = unit === 'BTC' ? Math.round(parseFloat(cleanAmount) * 100000000) : parseInt(cleanAmount, 10);
     const totalInput = useMemo(() => utxos.reduce((acc, u) => acc + u.value, 0), [utxos]);
 
-    const calculatedVSize = useMemo(() => {
-        if (feeVSize) return feeVSize;
-        const initialChange = Math.max(0, totalInput - amountInSatoshis - fee);
-        const numInputs = utxos.length || 1;
-        const numOutputs = initialChange > DUST_LIMIT ? 2 : 1;
-        return Math.ceil((numInputs * 68) + (numOutputs * 31) + 10.5);
-    }, [feeVSize, utxos.length, totalInput, amountInSatoshis, fee]);
-
-    const canEditFees = calculatedVSize > 0 && !!feeOptions;
-
+    const canEditFees = !!feeOptions && !route.params.isImported;
+    const submitting = React.useRef(false);
     const [currentRate, setCurrentRate] = useState<number>(safeSelectedRate);
-    const [currentFee, setCurrentFee] = useState<number>(fee);
+    const quote = (rate: number) => calculateTransactionMetrics(utxos.length, amountInSatoshis, totalInput, rate);
+    const metrics = canEditFees ? quote(currentRate) : null;
+    const currentFee = metrics?.fee ?? fee;
+    const estimatedChange = metrics?.change ?? (totalInput - amountInSatoshis - fee);
+    const calculatedVSize = metrics?.vsize ?? feeVSize ??
+        Math.ceil((utxos.length || 1) * 68 + (estimatedChange > 0 ? 62 : 31) + 10.5);
     const [customRate, setCustomRate] = useState<string>(safeSelectedRate.toString());
     const [showHighFeeWarning, setShowHighFeeWarning] = useState(false);
 
@@ -73,8 +71,9 @@ const TransactionConfirmScreen = () => {
     const total = amountInSatoshis + currentFee;
     const totalInBtc = total / 100000000;
 
-    const estimatedChange = Math.max(0, totalInput - amountInSatoshis - currentFee);
-    const isDust = estimatedChange > 0 && estimatedChange <= DUST_LIMIT;
+    const invalidRate = selectedKey === 'custom' &&
+        (!/^\d+$/.test(customRate) || !Number.isSafeInteger(Number(customRate)) || Number(customRate) < 1);
+    const disabled = loading || isSubmitting || invalidRate || estimatedChange < 0;
 
     useEffect(() => {
         const is_high_fee = feePercentage > 10 && amountInSatoshis > 0;
@@ -85,9 +84,8 @@ const TransactionConfirmScreen = () => {
         if (!canEditFees) return;
         setSelectedKey(key);
         if (key !== 'custom') {
-            const newFee = Math.ceil(calculatedVSize * rate);
+            const newFee = quote(rate).fee;
             setCurrentRate(rate);
-            setCurrentFee(newFee);
             setCustomRate(rate.toString());
             safeOnSelectFeeOption(rate, newFee);
         }
@@ -97,10 +95,9 @@ const TransactionConfirmScreen = () => {
         if (!canEditFees) return;
         setCustomRate(text);
         const rate = parseInt(text, 10);
-        if (!isNaN(rate) && rate > 0) {
-            const newFee = Math.ceil(calculatedVSize * rate);
+        if (/^\d+$/.test(text) && Number.isSafeInteger(rate) && rate > 0) {
+            const newFee = quote(rate).fee;
             setCurrentRate(rate);
-            setCurrentFee(newFee);
             safeOnSelectFeeOption(rate, newFee);
         }
     };
@@ -126,15 +123,14 @@ const TransactionConfirmScreen = () => {
     }, [utxos, activeWallet]);
 
     const submitConfirm = async () => {
-        if (isSubmitting) return;
-
-        const authenticated = await authenticate_transaction_action('Authorize Bitcoin transaction');
-        if (!authenticated) return;
-
+        if (disabled || submitting.current) return;
+        submitting.current = true;
+        setIsSubmitting(true);
         try {
-            setIsSubmitting(true);
+            if (!await authenticate_transaction_action('Authorize Bitcoin transaction')) return;
             await onConfirm(currentRate);
         } finally {
+            submitting.current = false;
             setIsSubmitting(false);
         }
     };
@@ -190,7 +186,7 @@ const TransactionConfirmScreen = () => {
                                 key={key}
                                 onPress={() => handleFeeSelection(key, safeFeeOptions[key])}
                                 style={[styles.feeOption, selectedKey === key && styles.feeOptionActive]}
-                                disabled={!canEditFees}
+                                disabled={!canEditFees || isSubmitting}
                             >
                                 <Text style={[styles.feeOptionText, selectedKey === key ? styles.feeOptionTextActive : {}]}>
                                     {key.charAt(0).toUpperCase() + key.slice(1)}
@@ -203,7 +199,7 @@ const TransactionConfirmScreen = () => {
                         <TouchableOpacity
                             onPress={() => handleFeeSelection('custom', parseInt(customRate, 10) || 1)}
                             style={[styles.feeOption, selectedKey === 'custom' && styles.feeOptionActive]}
-                            disabled={!canEditFees}
+                            disabled={!canEditFees || isSubmitting}
                         >
                             <Text style={[styles.feeOptionText, selectedKey === 'custom' ? styles.feeOptionTextActive : {}]}>Custom</Text>
                             <Text style={[styles.feeOptionRate, selectedKey === 'custom' ? styles.feeOptionRateActive : {}]}>Edit</Text>
@@ -216,6 +212,7 @@ const TransactionConfirmScreen = () => {
                                 style={styles.customFeeInput}
                                 keyboardType="numeric"
                                 value={customRate}
+                                editable={!isSubmitting}
                                 onChangeText={handleCustomRateChange}
                                 placeholder="0"
                                 keyboardAppearance={isDark ? 'dark' : 'light'}
@@ -225,7 +222,11 @@ const TransactionConfirmScreen = () => {
                     )}
                 </View>
             )}
-            {showHighFeeWarning && (
+            {invalidRate || estimatedChange < 0 ? (
+                <Text style={styles.warningText}>
+                    {invalidRate ? 'Enter a positive whole fee rate.' : 'Selected coins cannot cover this fee.'}
+                </Text>
+            ) : showHighFeeWarning && (
                 <View style={styles.warningContainer}>
                     <Text style={styles.warningText}>
                         The network fee is high compared to the amount you are sending.
@@ -271,11 +272,11 @@ const TransactionConfirmScreen = () => {
                 <View style={styles.detailRowTopAligned}>
                     <Text style={styles.label}>Change</Text>
                     <View style={styles.valueContainer}>
-                        <Text style={[styles.value, isDust ? styles.valueDust : {}]}>
-                            {formatBtc(estimatedChange)} <Text style={[styles.orangeSymbol]}>₿</Text>
+                        <Text style={styles.value}>
+                            {formatBtc(Math.max(0, estimatedChange))} <Text style={[styles.orangeSymbol]}>₿</Text>
                         </Text>
                         <Text style={[styles.subValue]}>
-                            {estimatedChange} sats {isDust ? '(burned)' : ''}
+                            {Math.max(0, estimatedChange)} sats
                         </Text>
                     </View>
                 </View>
@@ -287,9 +288,9 @@ const TransactionConfirmScreen = () => {
                 </View>
             </View>
             <TouchableOpacity
-                style={[styles.confirmButton, (loading || isSubmitting) && styles.buttonDisabled]}
+                style={[styles.confirmButton, disabled && styles.buttonDisabled]}
                 onPress={handle_sign_and_send}
-                disabled={loading || isSubmitting}
+                disabled={disabled}
             >
                 {loading || isSubmitting ? (
                     <ActivityIndicator color={theme.colors.bitcoin} />

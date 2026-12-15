@@ -366,4 +366,31 @@ describe('SendScreen - Lightning Auto-Pay Logic', () => {
 
         expect(mockPayLightningInvoice).toHaveBeenCalledTimes(1);
     });
+
+    it('never applies an earlier auto-confirm request to a replacement invoice', async () => {
+        (useRoute as jest.Mock).mockReturnValue({ params: {
+            mode: 'lightning', prefill: 'lnbc1mockinvoice', autoConfirm: true,
+        } });
+        const screen = renderSendScreen();
+        fireEvent.changeText(screen.getByPlaceholderText('BOLT11 / LNURL / Lightning address'), 'lnbc100u1mock');
+        await waitFor(() => expect(screen.getByDisplayValue('10000')).toBeTruthy());
+        expect(mockPayLightningInvoice).not.toHaveBeenCalled();
+    });
+
+    it('rejects amounts outside the LNURL range before requesting an invoice', async () => {
+        (useRoute as jest.Mock).mockReturnValue({ params: { mode: 'lightning' } });
+        (resolveLnurlOrAddress as jest.Mock).mockResolvedValueOnce({
+            tag: 'payRequest', minSendable: 2000, maxSendable: 5000, callback: 'https://test.com/pay',
+        });
+        const screen = renderSendScreen();
+        fireEvent.changeText(screen.getByPlaceholderText('BOLT11 / LNURL / Lightning address'), 'bob@test.com');
+        await screen.findByText('Paying to test.com');
+        for (const amount of ['1', '6', '2.5']) {
+            fireEvent.changeText(screen.getByPlaceholderText('0'), amount);
+            fireEvent.press(screen.getByText('Pay invoice'));
+        }
+        expect(Alert.alert).toHaveBeenCalledTimes(3);
+        expect(fetchLnurlInvoice).not.toHaveBeenCalled();
+        expect(mockPayLightningInvoice).not.toHaveBeenCalled();
+    });
 });

@@ -157,8 +157,9 @@ const SendScreen = () => {
     const isNetworkRecipient = currentLightningInput.includes('@') || isLnurlInput;
     const isLnurlPending = isNetworkRecipient && resolvedLightningInput !== currentLightningInput;
     const currentLnurlData = isNetworkRecipient && !isLnurlPending ? lnurlData : null;
-    const canPayLightning = resolvedLightningInput === currentLightningInput && (!isNetworkRecipient || !!currentLnurlData);
+    const canPayLightning = !!currentLightningInput && resolvedLightningInput === currentLightningInput && (!isNetworkRecipient || !!currentLnurlData);
 
+    const paymentInFlight = React.useRef(false);
     const [loading, setLoading] = useState(false);
     const [hideBalance, setHideBalance] = useState(false);
 
@@ -179,23 +180,32 @@ const SendScreen = () => {
         }
     }, [route.params?.selectedAddress, navigation]);
 
-    const [pendingAutoPay, setPendingAutoPay] = useState(false);
+    const [pendingAutoPay, setPendingAutoPay] = useState<string | null>(null);
+    const editInvoice = (value: string) => {
+        setPendingAutoPay(null);
+        setLightningInvoice(value);
+    };
+
+    const paymentRevision = React.useRef(0);
+    useEffect(() => {
+        return () => { paymentRevision.current++; };
+    }, [activeWallet?.id, mode, currentLightningInput, lnAmount, isFocused]);
 
     useEffect(() => {
         if (route.params?.prefill && mode === 'lightning') {
             const invoice = route.params.prefill.replace(/^lightning:/i, '').trim();
             setLightningInvoice(invoice);
-            setPendingAutoPay(!!route.params?.autoConfirm);
+            setPendingAutoPay(route.params?.autoConfirm ? invoice : null);
             navigation.setParams({ prefill: undefined, autoConfirm: undefined });
         }
     }, [route.params?.prefill, route.params?.autoConfirm, mode, navigation]);
 
     useEffect(() => {
-        if (pendingAutoPay && hasFixedAmount && currentLightningInput && resolvedLightningInput === currentLightningInput && canPayLightning && lnAmount && !loading) {
-            setPendingAutoPay(false);
+        if (isFocused && mode === 'lightning' && pendingAutoPay === currentLightningInput && hasFixedAmount && currentLightningInput && resolvedLightningInput === currentLightningInput && canPayLightning && lnAmount && !loading) {
+            setPendingAutoPay(null);
             handlePayLightning(true);
         }
-    }, [pendingAutoPay, hasFixedAmount, currentLightningInput, resolvedLightningInput, canPayLightning, lnAmount, loading]);
+    }, [mode, isFocused, pendingAutoPay, hasFixedAmount, currentLightningInput, resolvedLightningInput, canPayLightning, lnAmount, loading]);
 
     useEffect(() => {
         let active = true;
@@ -277,9 +287,11 @@ const SendScreen = () => {
     useEffect(() => {
         let isMounted = true;
 
-        const sats = parseInt(lnAmount, 10);
+        const sats = Number(lnAmount);
 
-        if (isNaN(sats) || sats <= 0 || !currentLightningInput || !canPayLightning) {
+        if (!/^\d+$/.test(lnAmount) || !Number.isSafeInteger(sats * 1000) || sats <= 0 ||
+            (currentLnurlData && (sats * 1000 < currentLnurlData.minSendable || sats * 1000 > currentLnurlData.maxSendable)) ||
+            !currentLightningInput || !canPayLightning) {
             if (isMounted) {
                 setLnFeeEstimate(null);
                 setEstimatingLnFee(false);
@@ -482,12 +494,8 @@ const SendScreen = () => {
                 } catch (e) { }
             }
 
-            if (isWatchOnly && estimates) {
-                if (selectedFee === 'custom') {
-                    rate = parseInt(customRate, 10) || 1;
-                } else {
-                    rate = estimates[selectedFee];
-                }
+            if (isWatchOnly) {
+                rate = selectedFee === 'custom' ? Number(customRate) : estimates?.[selectedFee] ?? rate;
             } else if (estimates) {
                 rate = estimates.normal;
             }
@@ -520,12 +528,18 @@ const SendScreen = () => {
             }
 
             const totalSelectedValue = utxosForTx.reduce((sum, u) => sum + u.value, 0);
-            const { vsize, fee, change, numOutputs } = calculateTransactionMetrics(
+            const { vsize, fee, change, addedToFee } = calculateTransactionMetrics(
                 utxosForTx.length,
                 amountSatoshis,
                 totalSelectedValue,
                 rate
             );
+
+            if (change < 0) {
+                setLoading(false);
+                Alert.alert('Insufficient for fees', 'Select more coins or reduce the amount.');
+                return;
+            }
 
             const completeNavigation = () => {
                 setLoading(false);
@@ -560,15 +574,15 @@ const SendScreen = () => {
                 }
             };
 
-            if (numOutputs === 1 && change > 0 && change <= DUST_THRESHOLD) {
+            if (addedToFee > 0) {
                 setLoading(false);
                 Alert.alert(
                     'Dust change detected',
-                    `This transaction has ${change} sats of change, which is too small to keep (dust).\n\nIt will be added to the miner fee unless you adjust the amount.`,
+                    `Returning ${addedToFee} sats would leave too little change after fees.\n\nIt will be added to the miner fee unless you adjust the amount.`,
                     [
                         { text: 'Cancel', style: 'cancel' },
                         {
-                            text: 'Continue (burn)',
+                            text: 'Continue',
                             onPress: () => {
                                 setLoading(true);
                                 completeNavigation();
@@ -587,37 +601,39 @@ const SendScreen = () => {
     };
 
     const handlePayLightning = async (skipAuth: boolean = false) => {
-        if (!canPayLightning) return;
+        if (!canPayLightning || paymentInFlight.current) return;
         if (!lightningInvoice.trim()) {
             Alert.alert('Invalid input', 'Please enter a valid lightning invoice or address.');
             return;
         }
 
-        const sats = parseInt(lnAmount, 10);
-        if (isNaN(sats) || sats <= 0) {
-            Alert.alert('Invalid amount', 'Please enter a valid amount.');
+        const sats = Number(lnAmount);
+        if (!/^\d+$/.test(lnAmount) || !Number.isSafeInteger(sats * 1000) || sats <= 0) {
+            Alert.alert('Invalid amount', 'Enter a positive whole number of sats.');
+            return;
+        }
+        if (currentLnurlData && (sats * 1000 < currentLnurlData.minSendable || sats * 1000 > currentLnurlData.maxSendable)) {
+            Alert.alert('Invalid amount', `Enter between ${Math.ceil(currentLnurlData.minSendable / 1000)} and ${Math.floor(currentLnurlData.maxSendable / 1000)} sats.`);
             return;
         }
 
-        // The SDK validates the actual quote and balance. A cached UI balance
-        // may not yet include an incoming payment.
-
-        if (!skipAuth) {
-            const authenticated = await authenticate_transaction_action('Authorize Lightning payment');
-            if (!authenticated) return;
-        }
-
+        const revision = paymentRevision.current;
+        paymentInFlight.current = true;
         setLoading(true);
         try {
+            if (!skipAuth && !await authenticate_transaction_action('Authorize Lightning payment')) return;
+            if (revision !== paymentRevision.current) return;
             const paymentRequest = currentLnurlData
                 ? await fetchLnurlInvoice(currentLnurlData.callback, sats * 1000)
                 : lightningInvoice.trim();
+            if (revision !== paymentRevision.current) return;
             const transaction = await payLightningInvoice(paymentRequest, currentLnurlData || hasFixedAmount ? undefined : sats);
             navigation.navigate('TransactionSuccess', { type: 'lightning', transaction });
         } catch (error: any) {
             console.error("Lightning payment failed:", error);
             Alert.alert('Payment error', error.message || 'Failed to process lightning payment.');
         } finally {
+            paymentInFlight.current = false;
             setLoading(false);
         }
     };
@@ -641,7 +657,7 @@ const SendScreen = () => {
             onScanSuccess: (scannedData) => {
                 if (mode === 'lightning') {
                     const invoice = scannedData.replace(/^(lightning:)/i, '');
-                    setLightningInvoice(invoice);
+                    editInvoice(invoice);
                 } else {
                     const address = scannedData.replace(/^(bitcoin:)/i, '');
                     setRecipientAddress(address);
@@ -657,9 +673,10 @@ const SendScreen = () => {
 
     const isCoinControlActive = selectedUtxos && selectedUtxos.length > 0;
     const clean_amount_check = amount.replace(',', '.');
-    const is_amount_entered = !isNaN(parseFloat(clean_amount_check)) && parseFloat(clean_amount_check) > 0;
+    const validPrecision = unit === 'BTC' ? /^(?:\d+(?:\.\d{0,8})?|\.\d{1,8})$/ : /^\d+$/;
+    const is_amount_entered = validPrecision.test(clean_amount_check) && Number(clean_amount_check) > 0;
     const is_address_entered = recipientAddress.trim().length > 0;
-    const is_fee_valid = !isWatchOnly || (selectedFee !== 'custom' || parseInt(customRate, 10) > 0);
+    const is_fee_valid = !isWatchOnly || (selectedFee !== 'custom' || (/^\d+$/.test(customRate) && Number.isSafeInteger(Number(customRate)) && Number(customRate) > 0));
     const is_onchain_form_valid = is_amount_entered && is_address_entered && is_fee_valid;
 
     const displayBalance = mode === 'lightning' ? lightningBalance : balance;
@@ -845,7 +862,8 @@ const SendScreen = () => {
                         <StyledInput
                             placeholder="BOLT11 / LNURL / Lightning address"
                             value={lightningInvoice}
-                            onChangeText={setLightningInvoice}
+                            editable={!loading}
+                            onChangeText={editInvoice}
                             autoCapitalize="none"
                             onFocus={handleInputFocus}
                             spellCheck={false}
@@ -854,7 +872,7 @@ const SendScreen = () => {
                                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                                     <TouchableOpacity onPress={async () => {
                                         const text = await Clipboard.getStringAsync();
-                                        if (text) setLightningInvoice(text);
+                                        if (text) editInvoice(text);
                                     }} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Paste invoice">
                                         <Feather name="clipboard" size={20} color={theme.colors.primary} />
                                     </TouchableOpacity>
@@ -882,7 +900,7 @@ const SendScreen = () => {
                         onChangeText={setLnAmount}
                         keyboardType="numeric"
                         onFocus={handleInputFocus}
-                        editable={!(hasFixedAmount && resolvedLightningInput === currentLightningInput)}
+                        editable={!loading && !(hasFixedAmount && resolvedLightningInput === currentLightningInput)}
                         style={hasFixedAmount && resolvedLightningInput === currentLightningInput ? styles.inputDisabled : {}}
                         rightElement={<Text style={styles.currencyLabel}>sats</Text>}
                     />
