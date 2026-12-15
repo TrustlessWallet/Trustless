@@ -77,6 +77,11 @@ export function AppNotice({ message, dismiss, keyboardFrame }: { message: string
   const offset = useRef(new Animated.Value(36)).current;
   const opacity = useRef(new Animated.Value(0)).current;
   const closing = useRef(false);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => {
+    clearTimeout(closeTimer.current);
+    closeTimer.current = undefined;
+  }, []);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const measure = useCallback(() => {
     host.current?.measureInWindow((_x, y, _width, height) => {
@@ -106,19 +111,28 @@ export function AppNotice({ message, dismiss, keyboardFrame }: { message: string
     if (closing.current) return;
     closing.current = true;
     clearTimeout(timer.current);
-    if (preferences?.reduced) { dismiss(); return; }
+    if (!preferences || preferences.reduced) { dismiss(); return; }
+    // A native animation can be interrupted or never report completion.
+    // Keep this deadline independent of the auto-dismiss and entrance effects.
+    const finish = () => {
+      if (closeTimer.current === undefined) return;
+      clearTimeout(closeTimer.current);
+      closeTimer.current = undefined;
+      dismiss();
+    };
+    closeTimer.current = setTimeout(finish, 300);
     Animated.parallel([
       Animated.timing(offset, { toValue: 48, duration: 180, easing: Easing.in(Easing.quad), useNativeDriver: true }),
       Animated.timing(opacity, { toValue: 0, duration: 180, useNativeDriver: true }),
-    ]).start(({ finished }) => { if (finished) dismiss(); });
-  }, [dismiss, offset, opacity, preferences?.reduced]);
+    ]).start(({ finished }) => { if (finished) finish(); });
+  }, [dismiss, offset, opacity, preferences]);
   const scheduleDismiss = useCallback(() => {
     clearTimeout(timer.current);
     // VoiceOver/TalkBack users dismiss explicitly. Longer messages get more time.
     if (preferences && !preferences.screenReader) timer.current = setTimeout(close, Math.max(6500, message.length * 65));
   }, [close, message.length, preferences]);
   useEffect(() => {
-    if (!preferences) return;
+    if (!preferences || closing.current) return;
     AccessibilityInfo.announceForAccessibility(message);
     if (preferences.reduced) { offset.setValue(0); opacity.setValue(1); }
     else Animated.parallel([
