@@ -13,7 +13,6 @@ import { URDecoder } from '@ngraveio/bc-ur';
 import { Buffer } from 'buffer';
 import { finalizeAndBroadcastPSBT } from '../services/bitcoin';
 import { useWallet } from '../contexts/WalletContext';
-import { authenticate_transaction_action } from '../services/authState';
 
 
 type RouteParams = RouteProp<RootStackParamList, 'ImportPSBT'>;
@@ -105,9 +104,7 @@ const ImportPSBTScreen = () => {
                     isImported: true,
                     loading: false,
                     onConfirm: async () => {
-                        const authenticated = await authenticate_transaction_action('Authorize offline transaction broadcast');
-                        if (!authenticated) return;
-
+                        // TransactionConfirm authenticates before invoking this callback.
                         try {
                             const txId = await finalizeAndBroadcastPSBT(unsignedPsbtBase64, psbtBase64);
 

@@ -62,3 +62,12 @@ it('keeps the custom amount invoice when the background default rotates', async 
     expect(wallet.getLightningInvoice).toHaveBeenCalledTimes(1);
     expect(wallet.getLightningInvoice).toHaveBeenCalledWith(123);
 });
+
+it('does not silently truncate fractional sats when creating an invoice', () => {
+    wallet.defaultLightningInvoice = 'default';
+    const screen = render(<ReceiveScreen />);
+    fireEvent.press(screen.getByText('Set amount'));
+    fireEvent.changeText(screen.getByPlaceholderText('0'), '123.9');
+    expect(screen.getByText('Save amount')).toBeDisabled();
+    expect(wallet.getLightningInvoice).not.toHaveBeenCalled();
+});

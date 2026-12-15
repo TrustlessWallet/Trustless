@@ -19,10 +19,22 @@ import { StyledInput } from '../components/StyledInput';
 import { useWallet } from '../contexts/WalletContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { Theme } from '../constants/theme';
-import { fetchFeeEstimates, fetchUTXOs, broadcastTransaction } from '../services/bitcoin';
+import { authenticate_transaction_action } from '../services/authState';
+import { calculateTransactionMetrics, calculateVSize, fetchFeeEstimates, fetchUTXOs, broadcastTransaction } from '../services/bitcoin';
 import { useKeyboardScroll } from '../hooks/useKeyboardScroll';
 
 export const LightningTopUpScreen: React.FC = () => {
+    const { activeWallet, isLightningInitialized } = useWallet();
+    return <TransferForm key={JSON.stringify([activeWallet?.id, isLightningInitialized])} />;
+};
+
+const TransferForm = () => {
+    const mounted = React.useRef(true);
+    const submitting = React.useRef(false);
+    useEffect(() => {
+        mounted.current = true;
+        return () => { mounted.current = false; };
+    }, []);
     const navigation = useNavigation();
     const { theme, isDark } = useTheme();
     const styles = useMemo(() => getStyles(theme), [theme]);
@@ -36,12 +48,14 @@ export const LightningTopUpScreen: React.FC = () => {
     const {
         activeWallet,
         isLightningInitialized,
+        lightningInitError,
+        retryLightning,
         getLightningTopUpAddress,
         createAndSignTransaction,
         incrementChangeIndex,
         triggerRefresh
     } = useWallet();
-  const appNotice = useAppNotice(activeWallet?.id ?? 'no-wallet');
+    const appNotice = useAppNotice(activeWallet?.id ?? 'no-wallet');
 
     const onchainBalance = useMemo(() => {
         if (!activeWallet) return 0;
@@ -57,6 +71,7 @@ export const LightningTopUpScreen: React.FC = () => {
     const [currentRate, setCurrentRate] = useState<number>(1);
     const [customRate, setCustomRate] = useState<string>('1');
 
+    const [retry, setRetry] = useState(0);
     const [loadingData, setLoadingData] = useState(true);
     const [reviewStatus, setReviewStatus] = useState<'idle' | 'reviewing' | 'reviewed'>('idle');
     const [executing, setExecuting] = useState(false);
@@ -70,7 +85,7 @@ export const LightningTopUpScreen: React.FC = () => {
         setSwapAddress('');
         setLoadingData(true);
         const initData = async () => {
-    appNotice.dismiss();
+            appNotice.dismiss();
             try {
                 if (!isLightningInitialized) return;
 
@@ -89,8 +104,7 @@ export const LightningTopUpScreen: React.FC = () => {
             } catch (err: any) {
                 if (cancelled) return;
                 console.error("[Breez Node UI] Init error:", err);
-                appNotice.show("Couldn’t connect to Lightning. Try again.");
-                navigation.goBack();
+                setFeeOptions(null);
             } finally {
                 if (!cancelled) setLoadingData(false);
             }
@@ -98,15 +112,16 @@ export const LightningTopUpScreen: React.FC = () => {
 
         void initData();
         return () => { cancelled = true; };
-    }, [isLightningInitialized, activeWallet?.id]);
+    }, [isLightningInitialized, activeWallet?.id, retry]);
 
     useEffect(() => {
         if (reviewStatus === 'reviewed') {
-            setTimeout(() => {
+            const timer = setTimeout(() => {
                 if (scrollViewRef.current) {
                     scrollViewRef.current.scrollToEnd({ animated: true });
                 }
             }, 150);
+            return () => clearTimeout(timer);
         }
     }, [reviewStatus]);
 
@@ -117,14 +132,16 @@ export const LightningTopUpScreen: React.FC = () => {
     };
 
     const handleAmountChange = (t: string) => {
-        const cleanText = t.replace(/[^0-9]/g, '');
+        const cleanText = t;
         setAmountStr(cleanText);
         resetReviewState();
 
         const numSats = parseInt(cleanText, 10);
         const minRequired = limits ? limits.minSats : MIN_TOPUP_SATS;
 
-        if (!cleanText || isNaN(numSats)) {
+        if (cleanText && (!/^\d+$/.test(cleanText) || !Number.isSafeInteger(numSats))) {
+            setLocalValidationErr('Enter a whole number of sats.');
+        } else if (!cleanText) {
             setLocalValidationErr(null);
         } else if (numSats < minRequired) {
             setLocalValidationErr(`Minimum ${minRequired.toLocaleString()} sats`);
@@ -148,18 +165,18 @@ export const LightningTopUpScreen: React.FC = () => {
 
     const handleCustomRateChange = (text: string) => {
         setCustomRate(text);
-        if (text && text.trim() !== '') {
-            const rate = parseInt(text, 10);
-            if (!isNaN(rate) && rate > 0) {
-                setCurrentRate(rate);
-                resetReviewState();
-            }
+        resetReviewState();
+        if (/^\d+$/.test(text) && Number.isSafeInteger(Number(text)) && Number(text) > 0) {
+            setCurrentRate(Number(text));
         }
     };
 
+    const invalidRate = selectedKey === 'custom' &&
+        (!/^\d+$/.test(customRate) || !Number.isSafeInteger(Number(customRate)) || Number(customRate) < 1);
+
     const handleReview = async () => {
         Keyboard.dismiss();
-        if (!activeWallet || !swapAddress) return;
+        if (!activeWallet || !swapAddress || invalidRate) return;
         const amountSats = parseInt(amountStr, 10);
         const minRequired = limits ? limits.minSats : MIN_TOPUP_SATS;
 
@@ -181,40 +198,23 @@ export const LightningTopUpScreen: React.FC = () => {
             if (allUtxos.length === 0) throw new Error("No UTXOs found");
 
             allUtxos.sort((a: any, b: any) => b.value - a.value);
-            let selectedUtxos = [];
+            const selectedUtxos = [];
             let accumulated = 0;
-            let estimatedVsize = 0;
-            let exactMinerFee = 0;
             let actualSendAmount = amountSats;
-
             for (const u of allUtxos) {
                 selectedUtxos.push(u);
                 accumulated += u.value;
-
-                estimatedVsize = Math.ceil((selectedUtxos.length * 68) + (2 * 31) + 10.5);
-                exactMinerFee = estimatedVsize * currentRate;
-
-                if (accumulated >= amountSats + exactMinerFee) break;
+                if (accumulated >= amountSats + Math.ceil(calculateVSize(selectedUtxos.length, 1) * currentRate)) break;
             }
 
-            if (accumulated < amountSats + exactMinerFee) {
-                const totalBalance = allUtxos.reduce((sum, u) => sum + u.value, 0);
-                const sweepVsize = Math.ceil((allUtxos.length * 68) + (1 * 31) + 10.5);
-                const sweepFee = sweepVsize * currentRate;
-
-                if (amountSats > totalBalance - sweepFee && amountSats <= totalBalance) {
-                    actualSendAmount = amountSats - sweepFee;
-                    selectedUtxos = allUtxos;
-                    exactMinerFee = sweepFee;
-                    estimatedVsize = sweepVsize;
-
-                    if (actualSendAmount < minRequired) {
-                        throw new Error(`Amount after fees (${actualSendAmount.toLocaleString()} sats) is below the minimum required.`);
-                    }
-                } else {
-                    throw new Error(`Insufficient balance. Need ${(amountSats + exactMinerFee).toLocaleString()} sats`);
-                }
+            // Only a full-balance request authorizes deducting fees from the amount.
+            if (amountSats === accumulated) {
+                actualSendAmount -= Math.ceil(calculateVSize(selectedUtxos.length, 1) * currentRate);
+                if (actualSendAmount < minRequired) throw new Error('Amount after fees is below the minimum required.');
             }
+            const metrics = calculateTransactionMetrics(selectedUtxos.length, actualSendAmount, accumulated, currentRate);
+            if (metrics.change < 0) throw new Error('Insufficient funds for this amount and network fee.');
+            if (!mounted.current) return;
 
             const { txHex, usedChangeIndex } = await createAndSignTransaction(
                 swapAddress,
@@ -225,14 +225,12 @@ export const LightningTopUpScreen: React.FC = () => {
 
             if (!txHex) throw new Error("Failed to generate transaction hex.");
 
-            estimatedVsize = Math.ceil((selectedUtxos.length * 68) + (usedChangeIndex !== null ? 2 : 1) * 31 + 10.5);
-            exactMinerFee = estimatedVsize * currentRate;
-
+            if (!mounted.current) return;
             setTxMetrics({
-                fee: exactMinerFee,
+                fee: metrics.fee,
                 hex: txHex,
                 changeIndex: usedChangeIndex,
-                vsize: estimatedVsize,
+                vsize: metrics.vsize,
                 actualAmount: actualSendAmount
             });
             setReviewStatus('reviewed');
@@ -245,23 +243,31 @@ export const LightningTopUpScreen: React.FC = () => {
     };
 
     const handleExecuteTopUp = async () => {
-        if (!txMetrics || !activeWallet) return;
+        if (!txMetrics || !activeWallet || submitting.current) return;
+        submitting.current = true;
         setExecuting(true);
-
         try {
-            await broadcastTransaction(txMetrics.hex);
-            if (txMetrics.changeIndex !== null) {
-                await incrementChangeIndex(activeWallet.id, txMetrics.changeIndex);
+            if (!await authenticate_transaction_action('Authorize Lightning top-up') || !mounted.current) return;
+            try {
+                await broadcastTransaction(txMetrics.hex);
+            } catch (error) {
+                Alert.alert('Broadcast unconfirmed', 'Check transaction history before trying again.');
+                return;
+            }
+            resetReviewState();
+            setAmountStr('');
+            let message = 'Your transaction was broadcast. Your Lightning balance will update after confirmation.';
+            try {
+                if (txMetrics.changeIndex !== null) {
+                    await incrementChangeIndex(activeWallet.id, txMetrics.changeIndex);
+                }
+            } catch {
+                message += ' Could not save the change index. Refresh your wallet. Do not send again.';
             }
             triggerRefresh();
-            Alert.alert(
-                "Top-Up Initiated",
-                "Your on-chain transaction has been broadcast. Your Lightning balance will update after 3 on-chain confirmations.",
-                [{ text: "OK", onPress: () => navigation.goBack() }]
-            );
-        } catch (err: any) {
-            Alert.alert("Broadcast Failed", err.message || "Failed to push transaction to the network.");
+            Alert.alert('Top-up initiated', message, [{ text: 'OK', onPress: () => navigation.goBack() }]);
         } finally {
+            submitting.current = false;
             setExecuting(false);
         }
     };
@@ -284,6 +290,23 @@ export const LightningTopUpScreen: React.FC = () => {
         );
     };
 
+    if (!loadingData && !feeOptions && (isLightningInitialized || lightningInitError)) {
+        return (
+            <SafeAreaView style={styles.centered}>
+                <Text style={styles.loadingText}>
+                    {isLightningInitialized ? 'Couldn’t load the top-up address and fees.' : 'Couldn’t connect to Lightning.'}
+                </Text>
+                <TouchableOpacity style={styles.confirmButton} onPress={() => {
+                    if (isLightningInitialized) setRetry(value => value + 1);
+                    else void retryLightning().catch(() => appNotice.show('Couldn’t reconnect to Lightning.'));
+                }}>
+                    <Text style={styles.buttonText}>Try again</Text>
+                </TouchableOpacity>
+                {appNotice.pill}
+            </SafeAreaView>
+        );
+    }
+
     if (loadingData || !feeOptions) {
         return (
             <View style={{ flex: 1 }}><SafeAreaView style={styles.centered} edges={['bottom', 'left', 'right']}>
@@ -294,8 +317,8 @@ export const LightningTopUpScreen: React.FC = () => {
     }
 
     const minRequired = limits ? limits.minSats : MIN_TOPUP_SATS;
-    const displayError = localValidationErr || calculationError;
-    const canReview = amountStr.length > 0 && !localValidationErr && swapAddress && parseInt(amountStr, 10) >= minRequired;
+    const displayError = invalidRate ? 'Enter a positive whole fee rate.' : localValidationErr || calculationError;
+    const canReview = !executing && !invalidRate && amountStr.length > 0 && !localValidationErr && swapAddress && parseInt(amountStr, 10) >= minRequired;
 
     return (
         <View style={{ flex: 1 }}><SafeAreaView style={styles.container} edges={['bottom', 'left', 'right']}>

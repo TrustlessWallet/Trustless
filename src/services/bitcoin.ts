@@ -158,7 +158,7 @@ export const calculateTransactionMetrics = (
     amount: number,
     total_input_value: number,
     fee_rate: number
-): { vsize: number; fee: number; change: number; numOutputs: number } => {
+): { vsize: number; fee: number; change: number; numOutputs: number; addedToFee: number } => {
     let numOutputs = 1;
     let vsize = calculateVSize(n_inputs, numOutputs);
     let fee = Math.ceil(vsize * fee_rate);
@@ -176,7 +176,10 @@ export const calculateTransactionMetrics = (
             change = change_two;
         }
     }
-    return { vsize, fee, change, numOutputs };
+    // A one-output transaction pays every remaining satoshi to the miner.
+    // Preserve negative change so callers can distinguish insufficient inputs.
+    const addedToFee = numOutputs === 1 ? Math.max(0, change) : 0;
+    return { vsize, fee: fee + addedToFee, change: change - addedToFee, numOutputs, addedToFee };
 };
 
 export const testNodeConnection = async (custom_url: string): Promise<boolean> => {
