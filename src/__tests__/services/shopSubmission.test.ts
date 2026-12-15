@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { emptyDraft, nearby, payload, readShop, removeShop, reviewTicket, saveShop, sendShop, signIn, signOut } from '../../services/shopSubmission';
+import { archiveShop, readShopReceipts, emptyDraft, nearby, payload, readShop, removeShop, reviewTicket, saveShop, sendShop, signIn, signOut } from '../../services/shopSubmission';
 
 const draft = { ...emptyDraft, pin: { latitude: 43.55, longitude: 10.31 }, name: 'Cafe', category: 'cafe', lightning: true };
 const originalFetch = global.fetch;
@@ -43,4 +43,35 @@ it('rejects invalid pins and confines review links to BTC Map tickets', () => {
   expect(() => payload({ ...draft, pin: { latitude: 92, longitude: 0 } })).toThrow();
   expect(nearby({ latitude: 0, longitude: 179.9999 }, 0, -179.9999)).toBe(true);
   expect(reviewTicket({ id: 17, name: '', lat: 0, lon: 0, ticket_url: 'https://example.com' })).toBeUndefined();
+});
+it('validates required fields and normalizes optional details before posting', () => {
+  expect(() => payload({ ...draft, name: ' ' })).toThrow(/name/);
+  expect(() => payload({ ...draft, category: ' ' })).toThrow(/category/);
+  expect(() => payload({ ...draft, lightning: false })).toThrow(/payment/);
+  for (const website of ['invalid', 'https://me:password@example.com', 'ftp://example.com', 'example.com/my shop']) {
+    expect(() => payload({ ...draft, website })).toThrow(/website/);
+  }
+  expect(payload({ ...draft, category: ' Bike repair ', website: ' example.com ', nfc: true, onchain: true })).toMatchObject({
+    category: 'Bike repair', extra_fields: { website: 'https://example.com', payment_methods: 'onchain,lightning,nfc' },
+  });
+});
+
+it('archives once even when creating the next draft is interrupted', async () => {
+  const receipt = { draft, step: 'review', outcome: 'received', id: 55 } as const;
+  await Promise.all([archiveShop('restart', receipt), archiveShop('restart', receipt)]);
+  expect(await readShopReceipts('restart')).toEqual([receipt]);
+  await removeShop('restart');
+  expect(await readShopReceipts('restart')).toEqual([]);
+});
+
+it('does not render a corrupted saved location or an invalid receipt', async () => {
+  for (const record of [{ draft: { ...draft, pin: {} }, step: 'location' }, { draft, step: 'review', outcome: 'received' }]) {
+    await AsyncStorage.setItem('@btcMapShop:v1:bad', JSON.stringify(record));
+    await expect(readShop('bad')).rejects.toThrow(/Unreadable/);
+  }
+});
+
+it.each([[401, 'session'], [429, 'limit']] as const)('distinguishes rejection %i from ambiguous delivery', async (status, reason) => {
+  global.fetch = jest.fn().mockResolvedValue(response(status, {}));
+  await expect(sendShop('token', draft)).resolves.toEqual({ rejected: true, reason });
 });

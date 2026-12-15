@@ -1,4 +1,4 @@
-import { readShop } from '../services/shopSubmission';
+import { readShop, readShopReceipts } from '../services/shopSubmission';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Modal, Pressable, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
@@ -75,8 +75,8 @@ export default function TerminalSettingsScreen({ unit, onSelectUnit, onClose, on
     let current = true;
     if (canList && focused) {
       setShopLabel('Add your shop');
-      void readShop(activeWallet.id).then(saved => {
-        if (current && saved) setShopLabel(saved.outcome ? 'View submission' : 'Continue draft');
+      void Promise.all([readShop(activeWallet.id), readShopReceipts(activeWallet.id)]).then(([saved, receipts]) => {
+        if (current && (saved || receipts.length)) setShopLabel(saved?.outcome || receipts.length ? 'Your shops' : 'Continue draft');
       }).catch(() => {});
     }
     return () => { current = false; };
