@@ -133,3 +133,18 @@ it('positions a newly opened notice above a keyboard that was already shown', as
   fireEvent(view.getByTestId('app-notice-host'), 'layout', { nativeEvent: { layout: { height: 700 } } });
   expect(StyleSheet.flatten(view.getByTestId('app-notice-anchor').props.style).bottom).toBe(312);
 });
+
+it('finishes animated dismissal before the auto-hide deadline and leaves the next notice intact', async () => {
+  jest.mocked(AccessibilityInfo.isReduceMotionEnabled).mockResolvedValue(false);
+  const view = render(<Harness />);
+  await act(async () => notice.show('First'));
+  act(() => jest.advanceTimersByTime(80));
+  fireEvent.press(view.getByLabelText('Dismiss message'));
+  act(() => jest.advanceTimersByTime(350));
+  expect(view.queryByText('First')).toBeNull();
+  await act(async () => notice.show('Second'));
+  fireEvent.press(view.getByLabelText('Dismiss message'));
+  await act(async () => notice.show('Latest'));
+  act(() => jest.advanceTimersByTime(500));
+  expect(view.getByText('Latest')).toBeTruthy();
+});
