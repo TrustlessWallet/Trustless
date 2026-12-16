@@ -1,3 +1,5 @@
+import ManageLiquidityScreen from '../../screens/ManageLiquidityScreen';
+jest.mock('../../components/SmallNativeSheetOutline', () => () => null);
 import React from 'react';
 import { render, fireEvent, waitFor } from '@testing-library/react-native';
 import WalletScreen from '../../screens/WalletScreen';
@@ -308,11 +310,11 @@ it('keeps long watch-only names accessible without offering a Lightning or Termi
     (AsyncStorage.getItem as jest.Mock).mockResolvedValue('Lightning');
     const view = render(<WalletScreen />);
     await act(async () => {});
-    expect(view.getByText('Watch-only')).toBeTruthy();
+    expect(view.queryByText('Watch-only')).toBeNull();
     expect(view.queryByLabelText('Switch to Lightning')).toBeNull();
     expect(view.queryByLabelText('Open terminal')).toBeNull();
     expect(view.getByText(name).props.ellipsizeMode).toBe('middle');
-    fireEvent.press(view.getByLabelText(`Switch wallet, ${name}`));
+    fireEvent.press(view.getByLabelText(`Switch wallet, ${name}, watch-only`));
     expect(navigate).toHaveBeenCalledWith('WalletSwitcher');
 });
 
@@ -326,12 +328,13 @@ it('does not present wallet setup or the old amount during a wallet switch', asy
     expect(view.queryByTestId('wallet-transactions')).toBeNull();
 });
 
-it('explains NFC only in Lightning and keeps a regular Send tap unchanged', async () => {
+it('keeps NFC in the accessibility hint and keeps a regular Send tap unchanged', async () => {
     const view = render(<WalletScreen />);
     await act(async () => {});
     expect(view.queryByText('Hold Send to pay with NFC')).toBeNull();
     fireEvent.press(view.getByLabelText('Switch to Lightning'));
-    expect(view.getByText('Hold Send to pay with NFC')).toBeTruthy();
+    expect(view.queryByText('Hold Send to pay with NFC')).toBeNull();
+    expect(view.getByLabelText('Send').props.accessibilityHint).toBe('Hold to pay with NFC');
     fireEvent.press(view.getByLabelText('Send'));
     expect(navigate).toHaveBeenCalledWith('Send', { mode: 'lightning' });
     expect(scanLightningInvoice).not.toHaveBeenCalled();
@@ -344,10 +347,35 @@ it('shows cached activity while offline and masks the row and balance together',
     mockTransactions = [{ txid: 'cached', type: 'receive', vin: [], amount: 12500, status: { confirmed: true, block_time: 1 } }];
     const view = render(<WalletScreen />);
     await act(async () => {});
-    expect(view.getByText('Offline')).toBeTruthy();
+    expect(view.queryByText('Offline')).toBeNull();
     expect(view.getByText('Confirmed')).toBeTruthy();
     expect(view.getAllByText('*******')).toHaveLength(2);
     expect(view.queryByText(/0\.00012500/)).toBeNull();
     fireEvent.press(view.getByText('Confirmed'));
     expect(navigate).toHaveBeenCalledWith('TransactionDetails', { transaction: mockTransactions[0] });
+});
+
+it('keeps a visible balance when the liquidity sheet covers Wallet', async () => {
+    const { useIsFocused } = require('@react-navigation/native');
+    const view = render(<WalletScreen />);
+    await act(async () => {});
+    fireEvent.press(view.getByLabelText('Switch to Lightning'));
+    fireEvent.press(await view.findByText('100 sats'));
+    expect(navigate).toHaveBeenCalledWith('ManageLiquidity');
+    useIsFocused.mockReturnValue(false);
+    try {
+        view.rerender(<WalletScreen />);
+        expect(view.getByText('100 sats')).toBeTruthy();
+        expect(view.queryByText('*******')).toBeNull();
+    } finally {
+        useIsFocused.mockReturnValue(true);
+    }
+});
+
+it.each([['Withdraw', 'WithdrawToOnchain'], ['Top up', 'LightningTopUp']])('replaces the sheet for %s', (label, route) => {
+    const replace = jest.fn();
+    (useNavigation as jest.Mock).mockReturnValue({ replace });
+    const menu = render(<ManageLiquidityScreen />);
+    fireEvent.press(menu.getByText(label));
+    expect(replace).toHaveBeenCalledWith(route);
 });

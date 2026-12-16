@@ -31,6 +31,7 @@ import TransactionDetailsScreen from '../screens/TransactionDetailsScreen';
 import WalletSwitcherScreen from '../screens/WalletSwitcherScreen';
 import WalletOptionsScreen from '../screens/WalletOptionsScreen';
 import ShowPublicKeyScreen from '../screens/ShowPublicKeyScreen';
+import ManageLiquidityScreen from '../screens/ManageLiquidityScreen';
 import AddWalletOptionsScreen from '../screens/AddWalletOptionsScreen';
 import BackupDisclaimerScreen from '../screens/BackupDisclaimerScreen';
 import AddressBookScreen from '../screens/AddressBookScreen';
@@ -460,6 +461,11 @@ const AppNavigator = ({ onBootReady }: { onBootReady?: () => void }) => {
           <Stack.Screen name="RecoverWallet" component={RecoverWalletScreen} options={{ title: 'Import wallet' }} />
           <Stack.Screen name="ImportWatchOnly" component={ImportWatchOnlyScreen} options={{ title: 'Import watch-only' }} />
           <Stack.Screen name="Send" component={SendScreen} options={{ title: 'Send bitcoin' }} />
+          <Stack.Screen name="ManageLiquidity" component={ManageLiquidityScreen} options={{
+            title: 'Manage liquidity',
+            sheetAllowedDetents: 'fitToContents',
+            ...(Platform.OS === 'ios' && { sheetCornerRadius: SMALL_NATIVE_SHEET_CORNER_RADIUS }),
+          }} />
           <Stack.Screen name="LightningTopUp" component={LightningTopUpScreen} options={{ title: 'Lightning top up' }} />
           <Stack.Screen name="UnilateralExit" component={UnilateralExitScreen} options={{ title: 'Unilateral exit' }} />
           <Stack.Screen name="WithdrawToOnchain" component={WithdrawToOnchainScreen} options={{ title: 'Withdraw to on-chain' }} />
