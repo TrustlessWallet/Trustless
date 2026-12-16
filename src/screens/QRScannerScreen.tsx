@@ -13,7 +13,7 @@ import { Theme } from '../constants/theme';
 type QRScannerScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, 'QRScanner'>;
 type QRScannerScreenRouteProp = RouteProp<RootStackParamList, 'QRScanner'>;
 
-export const QRScannerView = ({ onScanSuccess, onClose }: { onScanSuccess: (value: string) => void; onClose: () => void }) => {
+export const QRScannerView = ({ onScanSuccess, onClose, preserveScheme }: { preserveScheme?: boolean; onScanSuccess: (value: string) => void; onClose: () => void }) => {
   const { permission, ask, busy, action, error } = useScannerAccess();
   const isScannedRef = useRef(false);
   const { theme } = useTheme(); 
@@ -23,7 +23,7 @@ export const QRScannerView = ({ onScanSuccess, onClose }: { onScanSuccess: (valu
     if (isScannedRef.current || !scanningResult.data.trim()) return;
     isScannedRef.current = true;
     
-    const address = scanningResult.data.trim().replace(/^bitcoin:/i, '');
+    const address = preserveScheme ? scanningResult.data.trim() : scanningResult.data.trim().replace(/^bitcoin:/i, '');
     onScanSuccess(address);
     onClose();
   };
@@ -125,6 +125,6 @@ const getStyles = (theme: Theme) => StyleSheet.create({
 const QRScannerScreen = () => {
   const navigation = useNavigation<QRScannerScreenNavigationProp>();
   const route = useRoute<QRScannerScreenRouteProp>();
-  return <QRScannerView onScanSuccess={route.params.onScanSuccess} onClose={() => navigation.goBack()} />;
+  return <QRScannerView preserveScheme={route.params.preserveScheme} onScanSuccess={route.params.onScanSuccess} onClose={() => navigation.goBack()} />;
 };
 export default QRScannerScreen;

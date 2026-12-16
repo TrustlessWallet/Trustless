@@ -78,7 +78,7 @@ describe('NFC Payload Parsing (scanLightningInvoice)', () => {
 
     it('extracts BOLT11 from a complex BIP21 URI', async () => {
         const bolt11 = 'lnbc500n1pjabc12345';
-        const bip21 = `bitcoin:bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh?amount=0.00050000&lightning=${bolt11}`;
+        const bip21 = `bitcoin:bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh?amount=0.00000050&lightning=${bolt11}`;
         setupMockNfcPayload(bip21);
 
         const result = await scanLightningInvoice();
