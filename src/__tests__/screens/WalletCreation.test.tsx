@@ -15,7 +15,7 @@ jest.mock('../../contexts/WalletContext', () => ({
   useWallet: () => ({ wallets: [{ id: 'existing' }], generateMnemonic: mockGenerate, addWallet: mockAdd }),
 }));
 jest.mock('../../contexts/ThemeContext', () => ({
-  useTheme: () => ({ theme: { colors: { primary: '#121212', border: '#cccccc' }, LAYOUT: {} }, isDark: false }),
+  useTheme: () => ({ theme: { colors: { primary: '#121212', border: '#cccccc', bitcoin: '#F7931A' }, LAYOUT: {} }, isDark: false }),
 }));
 jest.mock('../../services/firstLaunchWallet', () => ({ confirmWalletBackup: jest.fn() }));
 jest.mock('@expo/vector-icons', () => ({ Feather: () => null }));
