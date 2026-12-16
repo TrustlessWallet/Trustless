@@ -1,29 +1,32 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
-import { SMALL_NATIVE_SHEET_CORNER_RADIUS } from '../constants/theme';
+import { ConcentricRectangle, Host, Mask, Rectangle, ZStack } from '@expo/ui/swift-ui';
+import { foregroundStyle, luminanceToAlpha, padding } from '@expo/ui/swift-ui/modifiers';
 import { useSheetHeaderColor } from './SheetHeader';
 
 export default function SmallNativeSheetOutline() {
   const borderColor = useSheetHeaderColor();
-  const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
   if (Platform.OS !== 'ios') return null;
 
-  // Stroke the perimeter only. A stretched native border image with mixed
-  // corner radii can paint over the glass controls inside the sheet.
-  const right = width - 0.5;
-  const bottom = height - 0.5;
-  const radius = Math.min(SMALL_NATIVE_SHEET_CORNER_RADIUS - 0.5, right / 2, bottom);
-  const outline = `M 0.5 0.5 H ${right} V ${bottom - radius}
-    a ${radius} ${radius} 0 0 1 ${-radius} ${radius} H ${0.5 + radius}
-    a ${radius} ${radius} 0 0 1 ${-radius} ${-radius} Z`;
+  // Older iOS sheets meet the bottom edge of the screen.
+  if (parseInt(Platform.Version, 10) < 26) {
+    return <View pointerEvents="none" style={[styles.outline, { borderWidth: 1, borderColor }]} />;
+  }
 
-  return <View pointerEvents="none" accessibilityElementsHidden style={styles.outline}
-    onLayout={({ nativeEvent: { layout } }) => setSize(old =>
-      old.width === layout.width && old.height === layout.height ? old : { width: layout.width, height: layout.height })}>
-    {width > 1 && height > 1 && <Svg width="100%" height="100%">
-      <Path d={outline} fill="none" stroke={borderColor} strokeWidth={1} />
-    </Svg>}
+  // SwiftUI resolves both shapes against the same container. The black inset
+  // cuts out the center of the mask so the controls beneath stay visible.
+  return <View pointerEvents="none" accessibilityElementsHidden style={styles.outline}>
+    <Host style={StyleSheet.absoluteFill} ignoreSafeArea="all">
+      <Mask>
+        <Rectangle modifiers={[foregroundStyle(borderColor)]} />
+        <Mask.Content>
+          <ZStack modifiers={[luminanceToAlpha()]}>
+            <ConcentricRectangle modifiers={[foregroundStyle('#FFFFFF')]} />
+            <ConcentricRectangle modifiers={[foregroundStyle('#000000'), padding({ all: 1 })]} />
+          </ZStack>
+        </Mask.Content>
+      </Mask>
+    </Host>
   </View>;
 }
 
