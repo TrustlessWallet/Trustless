@@ -332,11 +332,16 @@ const TransferForm = () => {
                                         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                                             <TouchableOpacity
                                                 disabled={executing}
-                                                onPress={async () => {
-                                                    const text = await Clipboard.getStringAsync();
-                                                    if (text) {
-                                                        setCustomAddress(text);
+                                                accessibilityRole="button" accessibilityLabel="Paste withdrawal address" onPress={async () => {
+                                                    const version = revision.current;
+                                                    try {
+                                                        const text = await Clipboard.getStringAsync();
+                                                        if (version !== revision.current || submitting.current || !mounted.current) return;
+                                                        if (!text.trim()) return setCalculationError('The clipboard is empty.');
+                                                        setCustomAddress(text.trim());
                                                         resetReviewState();
+                                                    } catch {
+                                                        if (version === revision.current) setCalculationError('Couldn’t paste. Try again.');
                                                     }
                                                 }}
                                                 style={styles.iconButton}
@@ -344,7 +349,7 @@ const TransferForm = () => {
                                                 <Feather name="clipboard" size={20} color={theme.colors.primary} />
                                             </TouchableOpacity>
 
-                                            <TouchableOpacity disabled={executing} onPress={() => {
+                                            <TouchableOpacity disabled={executing} accessibilityRole="button" accessibilityLabel="Scan withdrawal address" onPress={() => {
                                                 const params = {
                                                     onScanSuccess: (data: string) => {
                                                         setCustomAddress(data);

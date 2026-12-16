@@ -63,7 +63,7 @@ export default function MapScreen({ onAddShop }: { onAddShop?: (region: Region) 
     void readMapSnapshot().then(value => { if (mounted && value) setCached(value.elements); });
     return () => { mounted = false; };
   }, []);
-  const { data: elements, error, isLoading: fetching } = useSWR<BtcMapElement[]>(
+  const { data: elements, error, isLoading: fetching, isValidating, mutate } = useSWR<BtcMapElement[]>(
     BTC_MAP_API_URL,
     btcMapFetcher,
     { revalidateOnFocus: false, fallbackData: cached }
@@ -353,9 +353,14 @@ export default function MapScreen({ onAddShop }: { onAddShop?: (region: Region) 
         )}
 
         {error && (
-          <View style={styles.errorContainer}>
+          <TouchableOpacity style={styles.errorContainer} accessibilityRole="button"
+            accessibilityLabel="Retry loading places" disabled={isValidating || controlsBlocked}
+            onPress={() => { void mutate().catch(() => {}); }}>
             <Text style={styles.errorText}>{elements ? 'Showing saved places. Could not refresh.' : 'Failed to load map data.'}</Text>
-          </View>
+            <Text style={{ color: theme.colors.primary, textAlign: 'center', marginTop: 6 }}>
+              {isValidating ? 'Refreshing…' : 'Retry'}
+            </Text>
+          </TouchableOpacity>
         )}
 
         <View style={styles.fabContainer} pointerEvents={controlsBlocked ? 'none' : 'box-none'}>
@@ -512,6 +517,7 @@ const createStyles = (theme: any) => StyleSheet.create({
   errorContainer: {
     position: 'absolute',
     top: 120,
+    maxWidth: '90%',
     alignSelf: 'center',
     padding: 16,
     borderRadius: 8,

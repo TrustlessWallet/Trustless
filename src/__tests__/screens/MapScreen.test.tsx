@@ -355,3 +355,12 @@ describe('MapScreen Component', () => {
     expect(Location.requestForegroundPermissionsAsync).toHaveBeenCalledTimes(1);
   });
 });
+
+it('lets the user refresh saved places after an offline lookup', async () => {
+  (useIsFocused as jest.Mock).mockReturnValue(true);
+  const mutate = jest.fn().mockResolvedValue([]);
+  (useSWR as jest.Mock).mockReturnValue({ data: [], error: new Error('offline'), isValidating: false, mutate });
+  const view = render(<MapScreen />);
+  await act(async () => { fireEvent.press(view.getByLabelText('Retry loading places')); });
+  expect(mutate).toHaveBeenCalledTimes(1);
+});

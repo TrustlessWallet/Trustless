@@ -1,26 +1,78 @@
-import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, AppState, Easing, Keyboard, PanResponder, Platform, Pressable, StyleSheet, View } from 'react-native';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { AccessibilityInfo, Animated, AppState, Easing, Keyboard, PanResponder, Pressable, StyleSheet, View } from 'react-native';
 import { NavigationContext } from '@react-navigation/native';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from './StyledText';
 import { useTheme } from '../contexts/ThemeContext';
 
+// Observe once across mounted screens. Only visible pills subscribe, so a
+// keyboard event doesn't rerender every form or restart the dismissal timer.
+const listeners = new Set<() => void>();
+let owners = 0;
+let release: (() => void) | undefined;
+const keyboardVisible = () => Keyboard.isVisible?.() || !!Keyboard.metrics?.()?.height;
+const defaults = { above: false, reduced: true, screenReader: true };
+let environment = defaults;
+function snapshot() {
+  if (!owners && environment.above !== keyboardVisible()) {
+    environment = { ...defaults, above: keyboardVisible() };
+  }
+  return environment;
+}
+function observeNotices() {
+  if (++owners === 1) {
+    const update = (key: keyof typeof defaults, value: boolean) => {
+      if (environment[key] === value) return;
+      environment = { ...environment, [key]: value };
+      listeners.forEach(listener => listener());
+    };
+    update('above', keyboardVisible());
+    // Default to immediate display and explicit dismissal while native
+    // preferences load. A newer change event wins over a late initial read.
+    let readMotion = true;
+    let readReader = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then(value => {
+      if (readMotion) update('reduced', value);
+    }).catch(() => {});
+    void AccessibilityInfo.isScreenReaderEnabled().then(value => {
+      if (readReader) update('screenReader', value);
+    }).catch(() => {});
+    const subscriptions = [
+      AccessibilityInfo.addEventListener('reduceMotionChanged', value => {
+        readMotion = false;
+        update('reduced', value);
+      }),
+      AccessibilityInfo.addEventListener('screenReaderChanged', value => {
+        readReader = false;
+        update('screenReader', value);
+      }),
+      Keyboard.addListener('keyboardWillShow', () => update('above', true)),
+      Keyboard.addListener('keyboardDidShow', () => update('above', true)),
+      // Interactive dismissal might be cancelled. Wait until it finishes.
+      Keyboard.addListener('keyboardDidHide', () => update('above', false)),
+    ];
+    release = () => {
+      readMotion = readReader = false;
+      subscriptions.forEach(subscription => subscription.remove());
+      environment = defaults;
+    };
+  }
+  return () => {
+    if (--owners === 0) { release?.(); release = undefined; }
+  };
+}
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  const stop = observeNotices();
+  return () => { listeners.delete(listener); stop(); };
+}
+
 // Own the notice in the screen/sheet that triggered it, never in a global modal.
 // An explicit visibility flag supports nested Terminal routes and native modals.
 export function useAppNotice(scope = 'screen', visible?: boolean) {
   const navigation = useContext(NavigationContext);
-  // Observe the keyboard while the screen is mounted, before a notice exists.
-  const [keyboardFrame, setKeyboardFrame] = useState<number | null>(() => Keyboard.metrics?.()?.screenY ?? null);
-  useEffect(() => {
-    const changed = (event: import('react-native').KeyboardEvent) => setKeyboardFrame(event.endCoordinates.screenY);
-    const subscriptions = [
-      Keyboard.addListener('keyboardDidShow', changed),
-      Keyboard.addListener('keyboardWillChangeFrame', changed),
-      Keyboard.addListener('keyboardDidHide', () => setKeyboardFrame(null)),
-    ];
-    return () => subscriptions.forEach(subscription => subscription.remove());
-  }, []);
+  useEffect(observeNotices, []);
   const [focused, setFocused] = useState(() => navigation?.isFocused() ?? true);
   const [foreground, setForeground] = useState(AppState.currentState !== 'background');
   const shown = (visible ?? focused) && foreground;
@@ -61,21 +113,29 @@ export function useAppNotice(scope = 'screen', visible?: boolean) {
       setNotice({ revision, message, id: ++sequence.current });
     }
   }, [revision]);
-  return { show, dismiss, pill: shown && notice?.revision === revision
-    ? <AppNotice keyboardFrame={keyboardFrame} key={notice.id} message={notice.message} dismiss={dismiss} /> : null };
+  // Typing in the parent form should not rebuild a visible notice.
+  const pill = useMemo(() => shown && notice?.revision === revision
+    ? <AppNotice key={notice.id} message={notice.message} dismiss={dismiss} /> : null,
+    [shown, notice, revision, dismiss]);
+  return { show, dismiss, pill };
 }
 
-// This fills the local screen, including form sheets. Window measurements avoid
-// double keyboard offsets when a parent already uses KeyboardAvoidingView.
-export function AppNotice({ message, dismiss, keyboardFrame }: { message: string; dismiss: () => void; keyboardFrame?: number | null }) {
+export function AppNotice({ message, dismiss }: { message: string; dismiss: () => void }) {
   const { theme } = useTheme();
-  const { bottom = 0, left = 0, right = 0 } = useSafeAreaInsets();
-  const host = useRef<View>(null);
-  const [keyboardOverlap, setKeyboardOverlap] = useState(0);
-  const keyboardTop = useRef<number | null>(keyboardFrame ?? Keyboard.metrics?.()?.screenY ?? null);
-  const [preferences, setPreferences] = useState<{ reduced: boolean; screenReader: boolean } | null>(null);
-  const offset = useRef(new Animated.Value(36)).current;
-  const opacity = useRef(new Animated.Value(0)).current;
+  const { top = 0, bottom = 0, left = 0, right = 0 } = useSafeAreaInsets();
+  const { above, reduced, screenReader } = useSyncExternalStore(subscribe, snapshot);
+  const direction = useRef(0);
+  direction.current = above ? -1 : 1;
+  const animateIn = useRef(!reduced).current;
+  const offset = useState(() => new Animated.Value(animateIn ? direction.current * 24 : 0))[0];
+  const opacity = useState(() => new Animated.Value(animateIn ? 0 : 1))[0];
+  useEffect(() => {
+    if (animateIn) Animated.parallel([
+      Animated.timing(offset, { toValue: 0, duration: 210, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+      Animated.timing(opacity, { toValue: 1, duration: 150, useNativeDriver: true }),
+    ]).start();
+    return () => { offset.stopAnimation(); opacity.stopAnimation(); };
+  }, [animateIn, offset, opacity]);
   const closing = useRef(false);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => {
@@ -83,35 +143,11 @@ export function AppNotice({ message, dismiss, keyboardFrame }: { message: string
     closeTimer.current = undefined;
   }, []);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const measure = useCallback(() => {
-    host.current?.measureInWindow((_x, y, _width, height) => {
-      setKeyboardOverlap(keyboardTop.current === null ? 0 : Math.max(0, y + height - keyboardTop.current));
-    });
-  }, []);
-  useEffect(() => {
-    if (keyboardFrame !== undefined) { keyboardTop.current = keyboardFrame; measure(); }
-  }, [keyboardFrame, measure]);
-  useEffect(() => {
-    const change = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillChangeFrame' : 'keyboardDidShow', event => {
-      keyboardTop.current = event.endCoordinates.screenY; measure();
-    });
-    const hide = Keyboard.addListener('keyboardDidHide', () => { keyboardTop.current = null; setKeyboardOverlap(0); });
-    return () => { change.remove(); hide.remove(); };
-  }, [measure]);
-  useEffect(() => {
-    let active = true;
-    void Promise.all([AccessibilityInfo.isReduceMotionEnabled(), AccessibilityInfo.isScreenReaderEnabled()])
-      .then(([reduced, screenReader]) => { if (active) setPreferences({ reduced, screenReader }); })
-      .catch(() => { if (active) setPreferences({ reduced: true, screenReader: true }); });
-    const reduce = AccessibilityInfo.addEventListener('reduceMotionChanged', reduced => setPreferences(value => ({ reduced, screenReader: value?.screenReader ?? true })));
-    const reader = AccessibilityInfo.addEventListener('screenReaderChanged', screenReader => setPreferences(value => ({ reduced: value?.reduced ?? true, screenReader })));
-    return () => { active = false; reduce.remove(); reader.remove(); };
-  }, []);
   const close = useCallback(() => {
     if (closing.current) return;
     closing.current = true;
     clearTimeout(timer.current);
-    if (!preferences || preferences.reduced) { dismiss(); return; }
+    if (reduced) { dismiss(); return; }
     // A native animation can be interrupted or never report completion.
     // Keep this deadline independent of the auto-dismiss and entrance effects.
     const finish = () => {
@@ -122,42 +158,42 @@ export function AppNotice({ message, dismiss, keyboardFrame }: { message: string
     };
     closeTimer.current = setTimeout(finish, 300);
     Animated.parallel([
-      Animated.timing(offset, { toValue: 48, duration: 180, easing: Easing.in(Easing.quad), useNativeDriver: true }),
-      Animated.timing(opacity, { toValue: 0, duration: 180, useNativeDriver: true }),
+      Animated.timing(offset, { toValue: direction.current * 40, duration: 150, easing: Easing.in(Easing.quad), useNativeDriver: true }),
+      Animated.timing(opacity, { toValue: 0, duration: 150, useNativeDriver: true }),
     ]).start(({ finished }) => { if (finished) finish(); });
-  }, [dismiss, offset, opacity, preferences]);
+  }, [dismiss, offset, opacity, reduced]);
   const scheduleDismiss = useCallback(() => {
     clearTimeout(timer.current);
     // VoiceOver/TalkBack users dismiss explicitly. Longer messages get more time.
-    if (preferences && !preferences.screenReader) timer.current = setTimeout(close, Math.max(6500, message.length * 65));
-  }, [close, message.length, preferences]);
+    if (!screenReader) timer.current = setTimeout(close, Math.max(6500, message.length * 65));
+  }, [close, message.length, screenReader]);
+  useEffect(() => { AccessibilityInfo.announceForAccessibility(message); }, [message]);
   useEffect(() => {
-    if (!preferences || closing.current) return;
-    AccessibilityInfo.announceForAccessibility(message);
-    if (preferences.reduced) { offset.setValue(0); opacity.setValue(1); }
-    else Animated.parallel([
-      Animated.timing(offset, { toValue: 0, duration: 300, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-      Animated.timing(opacity, { toValue: 1, duration: 220, useNativeDriver: true }),
-    ]).start();
+    if (closing.current) return;
+    if (reduced) { offset.setValue(0); opacity.setValue(1); }
     scheduleDismiss();
-    return () => { clearTimeout(timer.current); offset.stopAnimation(); opacity.stopAnimation(); };
-  }, [message, preferences, scheduleDismiss, offset, opacity]);
+    return () => { clearTimeout(timer.current); };
+  }, [message, reduced, scheduleDismiss, offset, opacity]);
   const pan = useMemo(() => {
     const reset = () => {
       scheduleDismiss();
-      if (preferences?.reduced) offset.setValue(0);
+      if (reduced) offset.setValue(0);
       else Animated.spring(offset, { toValue: 0, useNativeDriver: true, overshootClamping: true }).start();
     };
     return PanResponder.create({
-      onMoveShouldSetPanResponder: (_, { dy, dx }) => !closing.current && dy > 5 && dy > Math.abs(dx),
+      onMoveShouldSetPanResponder: (_, { dy, dx }) => !closing.current && dy * direction.current > 5 && Math.abs(dy) > Math.abs(dx),
       onPanResponderGrant: () => { clearTimeout(timer.current); offset.stopAnimation(); },
-      onPanResponderMove: (_, { dy }) => offset.setValue(Math.max(0, dy)),
-      onPanResponderRelease: (_, { dy, vy }) => { if (dy > 32 || (dy > 8 && vy > 0.6)) close(); else reset(); },
+      onPanResponderMove: (_, { dy }) => offset.setValue(direction.current * Math.max(0, direction.current * dy)),
+      onPanResponderRelease: (_, { dy, vy }) => {
+        const distance = dy * direction.current;
+        if (distance > 32 || (distance > 8 && vy * direction.current > 0.6)) close();
+        else reset();
+      },
       onPanResponderTerminate: reset,
     });
-  }, [close, offset, scheduleDismiss, preferences?.reduced]);
-  return <View testID="app-notice-host" ref={host} collapsable={false} onLayout={measure} pointerEvents="box-none" style={styles.host}>
-    <View testID="app-notice-anchor" pointerEvents="box-none" style={[styles.anchor, { bottom: keyboardOverlap > 0 ? keyboardOverlap + 12 : Math.max(bottom, 12) + 8, paddingLeft: left + 24, paddingRight: right + 24 }]}>
+  }, [close, offset, scheduleDismiss, reduced]);
+  return <View testID="app-notice-host" pointerEvents="box-none" style={styles.host}>
+    <View testID="app-notice-anchor" pointerEvents="box-none" style={[styles.anchor, above ? { top: Math.max(top, 8) + 8 } : { bottom: Math.max(bottom, 12) + 8 }, { paddingLeft: left + 24, paddingRight: right + 24 }]}>
       <Animated.View {...pan.panHandlers} onAccessibilityEscape={close} style={[styles.pill, { backgroundColor: theme.colors.background,
         borderColor: theme.colors.primary, opacity, transform: [{ translateY: offset }] }]}>
         <Text allowFontScaling maxFontSizeMultiplier={2} style={[styles.message, { color: theme.colors.primary }]}>{message}</Text>

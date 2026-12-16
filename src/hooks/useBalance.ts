@@ -27,7 +27,7 @@ export const useWalletBalanceSync = (
         queryKey: ['wallet-balances', walletId, NETWORK_NAME, [...addresses]],
         queryFn: async () => {
             if (!walletId || addresses.length === 0) return [];
-            return await fetchAddressInfoBatch(addresses);
+            return await fetchAddressInfoBatch(addresses, { strict: true });
         },
         enabled: !!walletId && addresses.length > 0,
         refetchOnWindowFocus: true,
@@ -128,6 +128,7 @@ export const useWalletTransactions = (
                 addresses,
                 limit,
                 offset,
+                { strict: true },
             );
 
             if (newTxs.length > 0) {
@@ -135,7 +136,7 @@ export const useWalletTransactions = (
                     walletId,
                     newTxs,
                     network,
-                );
+                ).catch(() => console.warn('Could not cache transaction history.'));
             }
 
             return newTxs;
@@ -188,10 +189,10 @@ export const getWalletUtxoQueryAddresses = (
 
 export const useWalletUTXOs = (walletId: string | undefined, addresses: string[]) => {
     return useQuery({
-        queryKey: ['wallet-utxos', walletId, addresses],
+        queryKey: ['wallet-utxos', walletId, NETWORK_NAME, addresses],
         queryFn: async () => {
             if (!walletId || addresses.length === 0) return [];
-            return await fetchUTXOs(addresses);
+            return await fetchUTXOs(addresses, { strict: true });
         },
         enabled: !!walletId && addresses.length > 0,
         staleTime: 30000,
@@ -201,7 +202,7 @@ export const useWalletUTXOs = (walletId: string | undefined, addresses: string[]
 
 export const useTipHeight = (enabled: boolean = true) => {
     return useQuery({
-        queryKey: ['tip-height'],
+        queryKey: ['tip-height', NETWORK_NAME],
         queryFn: async () => {
             if (!enabled) return 0;
             return await getTipHeight();

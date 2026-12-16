@@ -51,6 +51,9 @@ export default function TerminalSettingsScreen({ unit, onSelectUnit, onClose, on
   const [popoverPosition, setPopoverPosition] = useState({ top: insets.top + 8, left: 24 });
   const dismissCurrency = () => { ++currencyContext.current.revision; setCurrencyOpen(false); };
   useEffect(() => { ++currencyContext.current.revision; setCurrencyOpen(false); }, [focused, activeWallet?.id]);
+  useEffect(() => {
+    dismissCurrency();
+  }, [screenWidth, screenHeight, insets.top, insets.bottom]);
   const openCurrency = () => {
     if (!focused) return;
     const revision = ++currencyContext.current.revision;
@@ -77,7 +80,7 @@ export default function TerminalSettingsScreen({ unit, onSelectUnit, onClose, on
       setShopLabel('Add your shop');
       void Promise.all([readShop(activeWallet.id), readShopReceipts(activeWallet.id)]).then(([saved, receipts]) => {
         if (current && (saved || receipts.length)) setShopLabel(saved?.outcome || receipts.length ? 'Your shops' : 'Continue draft');
-      }).catch(() => {});
+      }).catch(() => { if (current) setShopLabel('Manage shops'); });
     }
     return () => { current = false; };
   }, [activeWallet?.id, canList, focused]);

@@ -1,5 +1,6 @@
+import { transactionCounterparty } from '../constants/format';
 import { useAppNotice } from '../components/AppNotice';
-import React, { useMemo, useEffect, useState } from 'react';
+import React, { useMemo, useEffect } from 'react';
 import { View, StyleSheet, ScrollView, TouchableOpacity, Linking, ActivityIndicator } from 'react-native';
 import { Text } from '../components/StyledText';
 import { useRoute, RouteProp, useIsFocused, useNavigation } from '@react-navigation/native';
@@ -8,16 +9,15 @@ import { RootStackParamList, Transaction, LightningTransaction } from '../types'
 import { useWallet } from '../contexts/WalletContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { Theme } from '../constants/theme';
-import { EXPLORER_UI_URL } from '../constants/network';
+import { EXPLORER_UI_URL, NETWORK_NAME } from '../constants/network';
 import { AddressText } from '../components/AddressText';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useBalanceVisibility } from '../hooks/useBalanceVisibility';
 import { validateBitcoinAddress, getTransactionDetails } from '../services/bitcoin';
 import { useTipHeight } from '../hooks/useBalance';
 import { useQuery } from '@tanstack/react-query';
 import GlassIconButton from '../components/GlassIconButton';
 
 type RoutePropType = RouteProp<RootStackParamList, 'TransactionDetails'>;
-const HIDE_WALLET_BALANCE_KEY = '@hideWalletBalance';
 const formatBtc = (sats: number) => (sats / 100000000).toFixed(8);
 
 const DetailRow = ({ label, value, isAddress, styles, valueStyle }: { label: string, value: string, isAddress?: boolean, styles: ReturnType<typeof getStyles>, valueStyle?: any }) => (
@@ -34,7 +34,7 @@ const DetailRow = ({ label, value, isAddress, styles, valueStyle }: { label: str
 const TransactionDetailsScreen = () => {
   const route = useRoute<RoutePropType>();
   const isFocused = useIsFocused();
-  const navigation = useNavigation(); // <-- Added Navigation Hook
+  const navigation = useNavigation();
 
   const { transaction: txFromParams, txId: paramTxId } = route.params || {};
   const { activeWallet, lightningTransactions } = useWallet();
@@ -42,7 +42,7 @@ const TransactionDetailsScreen = () => {
 
   const { theme } = useTheme();
   const styles = useMemo(() => getStyles(theme), [theme]);
-  const [hideBalance, setHideBalance] = useState(false);
+  const hideBalance = useBalanceVisibility(isFocused);
 
 
   useEffect(() => {
@@ -55,7 +55,7 @@ const TransactionDetailsScreen = () => {
     });
   }, [navigation, theme.colors.primary, isFocused]);
 
-  const { data: tipHeight } = useTipHeight();
+
 
   const allAddresses = useMemo(() => {
     const receiveAddresses = activeWallet?.derivedReceiveAddresses.map(a => a.address) ?? [];
@@ -84,40 +84,17 @@ const TransactionDetailsScreen = () => {
 
   const isLightning = Boolean((txFromParams && 'paymentHash' in txFromParams) || (localHistoryTx && 'paymentHash' in localHistoryTx));
 
-  const { data: tx, isLoading } = useQuery({
-    queryKey: ['txDetails', queryTxId],
-    queryFn: async () => {
-      // 1. Return local if found
-      if (localHistoryTx) return localHistoryTx;
-      // 2. Return params if passed
-      if (txFromParams) return txFromParams;
-      // 3. Last resort network fetch
-      if (!queryTxId) throw new Error("No transaction ID");
-
-      try {
-        return await getTransactionDetails(queryTxId, allAddresses);
-      } catch (e) {
-        // Create a "Lite" transaction object to prevent the screen from crashing
-        return {
-          txid: queryTxId,
-          type: 'send', // Assuming send based on context
-          status: { confirmed: false },
-          amount: 0,
-          fee: 0,
-        } as unknown as Transaction;
-      }
-    },
-    initialData: txFromParams || localHistoryTx,
+  const { data: tipHeight } = useTipHeight(!isLightning);
+  const known = localHistoryTx ?? txFromParams;
+  const { data: fetched, isLoading, refetch } = useQuery({
+    queryKey: ['txDetails', NETWORK_NAME, activeWallet?.id, queryTxId],
+    enabled: !known && !!queryTxId && !!activeWallet,
+    queryFn: () => getTransactionDetails(queryTxId!, allAddresses),
+    retry: false,
     staleTime: 5000,
   });
-
-  useEffect(() => {
-    const loadPreference = async () => {
-      const savedPref = await AsyncStorage.getItem(HIDE_WALLET_BALANCE_KEY);
-      setHideBalance(savedPref === 'true');
-    };
-    if (isFocused) loadPreference();
-  }, [isFocused]);
+  // Local Lightning events must supersede the snapshot passed at navigation time.
+  const tx = known ?? fetched;
 
   const handleOpenExplorer = () => {
     if (tx && !isLightning && 'txid' in tx) {
@@ -134,8 +111,13 @@ const TransactionDetailsScreen = () => {
     return (
       <View style={{ flex: 1 }}><View style={styles.centered}>
         <Text style={{ color: theme.colors.primary, textAlign: 'center', padding: 32 }}>
-          {paramTxId ? 'Transaction broadcasted.\nWaiting for network confirmation...' : 'Transaction not found.'}
+          {paramTxId ? 'Transaction details unavailable.' : 'Transaction not found.'}
         </Text>
+        {!!paramTxId && !!activeWallet && (
+          <TouchableOpacity accessibilityRole="button" onPress={() => void refetch()} style={styles.explorerButton}>
+            <Text style={styles.explorerButtonText}>Retry</Text>
+          </TouchableOpacity>
+        )}
       </View>{appNotice.pill}</View>
     );
   }
@@ -146,29 +128,23 @@ const TransactionDetailsScreen = () => {
 
   const txId = isLightning ? lnTx.paymentHash : ocTx.txid;
   const amountSats = isLightning ? Math.floor(lnTx.amountMsat / 1000) : ocTx.amount;
-  const feeSats = isLightning ? Math.floor(lnTx.feeMsat / 1000) : (ocTx.fee ?? '...');
+  const feeSats = isLightning ? lnTx.feeMsat / 1000 : ocTx.fee;
   const lightningMethod = typeof lnTx.paymentMethod === 'number' ? lnTx.paymentMethod : null;
   const lightningFeeLabel = lightningMethod === 4 || lightningMethod === 5 ? "Swap / Setup fee" : "Fee";
   const timestamp = isLightning ? lnTx.paymentTime : ocTx.status?.block_time;
   const isConfirmed = isLightning ? lnTx.status === 'complete' : ocTx.status?.confirmed;
   const dateStr = timestamp ? new Date(timestamp * 1000).toLocaleString() : 'Pending';
 
-  let otherAddress: string | unknown = isLightning ? (lnTx.description || 'Lightning invoice') : 'Multiple addresses';
+  let otherAddress = isLightning ? (lnTx.description || 'Lightning invoice') : 'Unknown';
   let isOtherAddressValid = false;
 
   if (!isLightning) {
     const walletAddresses = new Set(allAddresses);
-    if (isSend && ocTx.vout) {
-      const externalOutputs = ocTx.vout.filter((o: any) => !walletAddresses.has(o.scriptpubkey_address));
-      if (externalOutputs.length === 1) otherAddress = externalOutputs[0].scriptpubkey_address;
-    } else if (!isSend && ocTx.vin) {
-      const externalInputs = ocTx.vin.filter((i: any) => !walletAddresses.has(i.prevout?.scriptpubkey_address));
-      if (externalInputs.length === 1) otherAddress = externalInputs[0].prevout.scriptpubkey_address;
-    }
-    isOtherAddressValid = validateBitcoinAddress(otherAddress as string || '');
+    otherAddress = transactionCounterparty(ocTx, walletAddresses);
+    isOtherAddressValid = validateBitcoinAddress(otherAddress);
   }
 
-  const confirmations = !isLightning && isConfirmed && typeof ocTx.status?.block_height === 'number' && tipHeight != null
+  const confirmations = !isLightning && isConfirmed && typeof ocTx.status?.block_height === 'number' && tipHeight != null && tipHeight > 0
     ? Math.max(0, tipHeight - ocTx.status.block_height + 1)
     : (isConfirmed ? '...' : null);
 
@@ -200,7 +176,7 @@ const TransactionDetailsScreen = () => {
         {!isLightning && confirmations !== null && (
           <DetailRow label="Confirmations" value={`${confirmations}`} styles={styles} />
         )}
-        <DetailRow label={isLightning ? lightningFeeLabel : "Network fee"} value={`${feeSats} sats`} styles={styles} />
+        <DetailRow label={isLightning ? lightningFeeLabel : "Network fee"} value={feeSats == null || !Number.isFinite(feeSats) ? 'Unknown' : `${feeSats} sats`} styles={styles} />
         <DetailRow label={isLightning ? "Payment hash" : "Transaction ID"} value={txId} valueStyle={styles.addressValue} styles={styles} />
       </View>
       {!isLightning && (

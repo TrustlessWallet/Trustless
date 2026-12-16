@@ -67,6 +67,7 @@ jest.mock('../../services/database', () => ({
     dbGetDerivedAddresses: jest.fn(() => Promise.resolve([])),
     dbGetAddressCache: jest.fn(() => Promise.resolve([])),
     dbSaveAddress: jest.fn(),
+    dbSaveReceivePool: jest.fn(),
     dbUpdateAddressInfoBatch: jest.fn(),
     dbGetUtxoLabels: jest.fn(() => Promise.resolve({})),
     dbSyncUtxos: jest.fn(),
@@ -182,6 +183,32 @@ describe('wallet_context_comprehensive_tests', () => {
 
         expect(result.current.wallets.length).toBe(0);
         expect(result.current.activeWallet).toBeNull();
+        unmount();
+    });
+
+    it('publishes the full public receive pool in one write for a new wallet', async () => {
+        const { dbSaveReceivePool } = require('../../services/database');
+        const { result, unmount } = renderHook(() => use_wallet(), { wrapper });
+        await waitFor(() => expect(result.current.loading).toBe(false));
+        (db_create_wallet as jest.Mock).mockImplementationOnce(async (id, name, network, type, xpub) => {
+            (db_get_wallets as jest.Mock).mockResolvedValue([{ id, name, type, xpub }]);
+        });
+        dbSaveReceivePool.mockImplementationOnce(async (_id: string, pool: any[]) => {
+            (db_get_derived_addresses as jest.Mock).mockResolvedValueOnce(pool).mockResolvedValueOnce([]);
+        });
+        await act(async () => {
+            await result.current.addWallet({ mnemonic: testMnemonic, type: 'standard' }, { freshlyGenerated: true });
+        });
+        const addresses = result.current.activeWallet?.derivedReceiveAddresses ?? [];
+        expect(dbSaveReceivePool).toHaveBeenCalledTimes(1);
+        expect(new Set(addresses.map(item => item.address)).size).toBe(20);
+        const seed = require('bip39').mnemonicToSeedSync(testMnemonic);
+        const root = require('bip32').BIP32Factory(require('@bitcoinerlab/secp256k1')).fromSeed(seed);
+        const branch = root.derivePath("m/84'/0'/0'/0");
+        addresses.forEach((item, index) => {
+            const address = require('bitcoinjs-lib').payments.p2wpkh({ pubkey: branch.derive(index).publicKey }).address;
+            expect(item).toEqual({ address, index });
+        });
         unmount();
     });
 

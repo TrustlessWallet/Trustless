@@ -296,15 +296,16 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
     setChecked(false);
   }
   function locate(byAddress: boolean) {
+    if (locked.current) return;
+    if (byAddress && !query.trim()) {
+      setIssue('Enter a street and city to search.');
+      return;
+    }
     Keyboard.dismiss();
     void run(
       async () => {
         let pin: Pin;
         if (byAddress) {
-          if (!query.trim()) {
-            setIssue('Enter a street and city to search.');
-            return;
-          }
           if (Platform.OS === 'android' && !(await Location.requestForegroundPermissionsAsync()).granted) {
             setIssue(
               'Android requires location access for address search. You can still tap the map to place your shop.'
@@ -341,11 +342,11 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
     );
   }
   function confirmPin(recheck = false) {
-    Keyboard.dismiss();
     if (!d?.pin) {
       setIssue('Tap the map to place your shop first.');
       return;
     }
+    Keyboard.dismiss();
     const pin = d.pin;
     if (checked && !recheck) {
       move(editing ? 'review' : 'details');
@@ -394,11 +395,11 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
     }
   }
   async function deliver() {
-    Keyboard.dismiss();
     if (!record || !username.trim() || !password) {
       setIssue('Enter your BTC Map username and password.');
       return;
     }
+    Keyboard.dismiss();
     const epoch = generation.current;
     const allowed = () => live.current && active.current && epoch === generation.current;
     let token: string;
@@ -497,7 +498,8 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
       setEditing(null);
       setAuth(authenticate);
     } catch (error) {
-      move(d.pin ? 'details' : 'location');
+      const target = d.pin ? 'details' : 'location';
+      if (record?.step !== target || auth) move(target);
       if (error instanceof Error && error.message.includes('website')) setExtras(true);
       setIssue(error instanceof Error ? error.message : 'Review your shop details.');
     }
@@ -538,6 +540,8 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
       }
     }, 'Couldn’t check BTC Map. Try again later.');
   }
+  const progress = !record || hub || record.outcome ? null
+    : auth ? 4 : record.step === 'review' ? 3 : record.step === 'details' ? 2 : 1;
   const title = hub
     ? 'Your shops'
     : record?.outcome
@@ -639,6 +643,19 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
           ) : undefined
         }
       />
+      {progress !== null && (
+        <View
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityLabel="Shop submission"
+          accessibilityValue={{ min: 0, max: 4, now: progress, text: `Step ${progress} of 4` }}
+          style={styles.progress}
+        >
+          {[1, 2, 3, 4].map(step => (
+            <View key={step} style={[styles.segment, { backgroundColor: step <= progress ? colors.primary : colors.border }]} />
+          ))}
+        </View>
+      )}
       <Animated.ScrollView
         style={{
           opacity: transition,
@@ -968,6 +985,8 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
   );
 }
 const styles = StyleSheet.create({
+  progress: { flexDirection: 'row', gap: 5, marginHorizontal: 24, marginTop: 14 },
+  segment: { flex: 1, height: 3, borderRadius: 2 },
   content: { padding: 24, gap: 14 },
   field: { gap: 6 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

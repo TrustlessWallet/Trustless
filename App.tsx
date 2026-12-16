@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { StatusBar, LogBox, View, Image, Text, TextInput, Animated } from 'react-native';
+import { Pressable, StatusBar, LogBox, View, Image, Text, TextInput, Animated } from 'react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import AppNavigator from './src/navigation/AppNavigator';
 import { TerminalProProvider } from './src/contexts/TerminalProContext';
@@ -51,12 +51,11 @@ const ThemedStatusBar = () => {
 
 
 export default function App() {
-  const [isAppInitialized, setIsAppInitialized] = useState(false);
   const [initialIsDark, setInitialIsDark] = useState(false);
   const [splashIsDark, setSplashIsDark] = useState(false);
-
-  const [networkLoaded, setNetworkLoaded] = useState(false);
-  const [dbReady, setDbReady] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [startup, setStartup] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const dbInitialized = useRef(false);
   const [appKey, setAppKey] = useState(0);
 
   const [showLaunchOverlay, setShowLaunchOverlay] = useState(true);
@@ -64,7 +63,7 @@ export default function App() {
 
   const launchOpacity = useRef(new Animated.Value(1)).current;
 
-  let [fontsLoaded] = useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     'SpaceMono-Regular': SpaceMono_400Regular,
     'SpaceMono-Italic': SpaceMono_400Regular_Italic,
     'SpaceMono-Bold': SpaceMono_700Bold,
@@ -72,48 +71,45 @@ export default function App() {
   });
 
   useEffect(() => {
+    let current = true;
+    let unsubscribe: (() => void) | undefined;
     const prepareApp = async () => {
       try {
-        await initDatabase();
+        if (!dbInitialized.current) {
+          await initDatabase();
+          dbInitialized.current = true;
+        }
         await restoreOnboardingSeen(dbHasWallets).catch(error => console.warn('Could not restore onboarding preference:', error));
-        try { await Font.loadAsync(Feather.font); } catch (e) { console.error(e); }
-
-
-        onNetworkChange(async () => {
-          // Fetch current theme
-          const savedTheme = await AsyncStorage.getItem(THEME_PREF_KEY);
-          const isCurrentlyDark = savedTheme === 'dark';
-
-          // Update BOTH the app root theme and the splash screen theme
-          setInitialIsDark(isCurrentlyDark);
-          setSplashIsDark(isCurrentlyDark);
-
-          // Trigger the splash and app reload
+        await Font.loadAsync(Feather.font).catch(() => console.warn('Could not load icons.'));
+        const [savedNetwork, savedTheme] = await Promise.all([
+          AsyncStorage.getItem(NETWORK_PREF_KEY),
+          AsyncStorage.getItem(THEME_PREF_KEY).catch(() => null),
+        ]);
+        if (!current) return;
+        setNetwork(savedNetwork === 'testnet' ? 'testnet' : 'mainnet');
+        setInitialIsDark(savedTheme === 'dark');
+        setSplashIsDark(savedTheme === 'dark');
+        // Subscribe after restoration so the initial read cannot trigger a second boot.
+        unsubscribe = onNetworkChange(() => {
           launchOpacity.setValue(1);
           setShowLaunchOverlay(true);
           setNavBootReady(false);
           setAppKey(prev => prev + 1);
+          void AsyncStorage.getItem(THEME_PREF_KEY).then(value => {
+            if (current) setSplashIsDark(value === 'dark');
+          }).catch(() => {});
         });
-
-        const savedNetwork = await AsyncStorage.getItem(NETWORK_PREF_KEY);
-        setNetwork(savedNetwork === 'testnet' ? 'testnet' : 'mainnet');
-
-        const savedTheme = await AsyncStorage.getItem(THEME_PREF_KEY);
-        setInitialIsDark(savedTheme === 'dark');
-
-        setDbReady(true);
-      } catch (e) {
-        console.warn('PREPARE APP ERROR:', e);
-      } finally {
-        setNetworkLoaded(true);
-        setIsAppInitialized(true);
+        setStartup('ready');
+      } catch {
+        if (current) setStartup('failed');
       }
     };
-    prepareApp();
-  }, []);
+    void prepareApp();
+    return () => { current = false; unsubscribe?.(); };
+  }, [attempt, launchOpacity]);
 
   useEffect(() => {
-    const appReady = Boolean(fontsLoaded && networkLoaded && dbReady && navBootReady && isAppInitialized);
+    const appReady = (fontsLoaded || fontError) && startup === 'ready' && navBootReady;
     if (!appReady) return;
 
     const fade = Animated.timing(launchOpacity, { toValue: 0, duration: 300, useNativeDriver: true });
@@ -122,28 +118,39 @@ export default function App() {
     });
 
     return () => fade.stop();
-  }, [fontsLoaded, networkLoaded, dbReady, navBootReady, isAppInitialized, launchOpacity]);
+  }, [fontsLoaded, fontError, startup, navBootReady, launchOpacity]);
 
+
+  if (startup === 'failed') {
+    return (
+      <View style={{ flex: 1, backgroundColor: '#ffffff', padding: 32, alignItems: 'center', justifyContent: 'center' }}>
+        <Text accessibilityRole="alert" style={{ color: '#000000', fontSize: 18, textAlign: 'center' }}>
+          Couldn’t open local wallet data. Try again.
+        </Text>
+        <Pressable accessibilityRole="button" onPress={() => {
+          setStartup('loading');
+          setAttempt(value => value + 1);
+        }} style={{ backgroundColor: '#000000', borderRadius: 8, padding: 16, marginTop: 24 }}>
+          <Text style={{ color: '#ffffff' }}>Try again</Text>
+        </Pressable>
+      </View>
+    );
+  }
 
   return (
     <View style={{ flex: 1, backgroundColor: initialIsDark ? '#000000' : '#ffffff' }}>
 
-      {isAppInitialized && (
+      {startup === 'ready' && (
         <QueryClientProvider client={queryClient}>
           <ThemeProvider initialIsDark={initialIsDark}>
             <TerminalProProvider>
-            {dbReady && networkLoaded ? (
               <WalletProvider key={appKey}>
                 <WalletModeProvider><View style={{ flex: 1 }}>
                   <ThemedStatusBar />
-                  {/* ADDED: Passed the showLaunchOverlay state as a prop */}
                   <PrivacySwitcherOverlay isBooting={showLaunchOverlay} />
                     <AppNavigator onBootReady={() => setNavBootReady(true)} />
                 </View></WalletModeProvider>
               </WalletProvider>
-            ) : (
-              <View style={{ flex: 1 }}><ThemedStatusBar /></View>
-            )}
           </TerminalProProvider>
           </ThemeProvider>
         </QueryClientProvider>

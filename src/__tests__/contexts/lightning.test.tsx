@@ -218,6 +218,38 @@ it('starts Lightning restoration while first-import address discovery is still w
     await waitFor(() => expect(result.current.activeWallet?.id).toBe('a'));
 });
 
+it('retains first-import usage before publishing the receive pool while Lightning is still syncing', async () => {
+    const { dbGetAddressCache, dbUpdateAddressInfoBatch } = require('../../services/database');
+    const sync = deferred<any>();
+    a.syncWallet.mockReturnValueOnce(sync.promise);
+    const rows: any[] = [];
+    let used: any[] = [];
+    (dbGetDerivedAddresses as jest.Mock)
+        .mockResolvedValueOnce([]).mockResolvedValueOnce([])
+        .mockImplementationOnce(async () => rows).mockResolvedValueOnce([]);
+    (dbSaveAddress as jest.Mock).mockImplementation((_id, item, chain) => {
+        if (chain === 0) rows.push(item);
+    });
+    (fetchAddressInfoBatch as jest.Mock).mockImplementationOnce(async addresses => [
+        { address: addresses[0], balance: 0, tx_count: 2 },
+    ]);
+    dbUpdateAddressInfoBatch.mockImplementationOnce(async (values: any[]) => { used = values; });
+    dbGetAddressCache.mockResolvedValueOnce([]).mockImplementationOnce(async () =>
+        rows.map(item => ({ ...item, balance: 0, tx_count: used.find(value => value.address === item.address)?.tx_count ?? 0 })));
+    const hook = renderHook(() => useWallet(), { wrapper });
+    try {
+        await waitFor(() => expect([hook.result.current.activeWallet?.receiveAddressIndex, rows.length, used.length]).toEqual([1, 21, 1]), { timeout: 3200 });
+        const active = hook.result.current.activeWallet!;
+        expect(active.derivedReceiveAddresses).toHaveLength(21);
+        expect(active.address).toBe(rows[1].address);
+        expect(active.derivedAddressInfoCache.filter(item => !item.tx_count)).toHaveLength(20);
+        expect(a.syncWallet).toHaveBeenCalled();
+    } finally {
+        (dbSaveAddress as jest.Mock).mockReset();
+        await act(async () => { sync.resolve({}); });
+    }
+});
+
 it('opens the on-chain wallet after a quick Lightning failure during address discovery', async () => {
     const discovery = deferred<any[]>();
     (dbGetDerivedAddresses as jest.Mock).mockResolvedValueOnce([]).mockResolvedValueOnce([]);

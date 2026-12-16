@@ -26,17 +26,28 @@ const AddSavedAddressScreen = () => {
   const { theme, isDark } = useTheme();
   const styles = useMemo(() => getStyles(theme), [theme]);
   const navigation = useNavigation<NavigationProp>();
+  const revision = React.useRef(0);
+  const saving = React.useRef(false);
+  const edit = (value: string) => {
+    revision.current++;
+    setAddress(value);
+    setAddressError('');
+  };
   const handlePasteFromClipboard = async () => {
     appNotice.dismiss();
     try {
+      const request = ++revision.current;
       const text = await Clipboard.getStringAsync();
-      if (text) { setAddress(text); setAddressError(''); }
+      if (request !== revision.current || !navigation.isFocused()) return;
+      if (text.trim()) edit(text.trim());
       else appNotice.show('The clipboard is empty.');
     } catch { appNotice.show('Couldn’t paste. Touch and hold the field to paste manually.'); }
   };
 
   const handleSaveAddress = async () => {
     appNotice.dismiss();
+    if (saving.current) return;
+    revision.current++;
     const trimmedAddress = address.trim();
     if (!trimmedAddress) {
       setAddressError('Enter a Bitcoin address.');
@@ -47,6 +58,7 @@ const AddSavedAddressScreen = () => {
       return;
     }
     setAddressError('');
+    saving.current = true;
     setLoading(true);
     try {
       const existing = savedAddresses.find(a => a.address === trimmedAddress);
@@ -61,19 +73,21 @@ const AddSavedAddressScreen = () => {
         balance: 0,
         lastUpdated: new Date(),
       });
-      navigation.goBack();
+      if (navigation.isFocused()) navigation.goBack();
     } catch (error) {
       console.error('Error saving address:', error);
       appNotice.show("Couldn’t save this address. Try again.");
     } finally {
+      saving.current = false;
       setLoading(false);
     }
   };
 
   const handleScanPress = () => {
+    revision.current++;
     navigation.navigate('QRScanner', {
       onScanSuccess: (scannedData) => {
-        setAddress(scannedData);
+        edit(scannedData);
       },
     });
   };
@@ -86,7 +100,7 @@ const AddSavedAddressScreen = () => {
         <StyledInput
           placeholder="Enter a Bitcoin address"
           value={address}
-          onChangeText={value => { setAddress(value); setAddressError(''); }}
+          onChangeText={edit}
           autoComplete="off"
           spellCheck={false}
           autoCapitalize="none"
@@ -97,14 +111,14 @@ const AddSavedAddressScreen = () => {
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <TouchableOpacity
                 style={styles.scanButton}
-                onPress={handlePasteFromClipboard}
+                accessibilityRole="button" accessibilityLabel="Paste Bitcoin address" onPress={handlePasteFromClipboard}
                 disabled={loading}
               >
                 <Feather name="clipboard" size={20} color={theme.colors.primary} />
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.scanButton}
-                onPress={handleScanPress}
+                accessibilityRole="button" accessibilityLabel="Scan Bitcoin address" onPress={handleScanPress}
                 disabled={loading}
               >
                 <Feather name="camera" size={20} color={theme.colors.primary} />

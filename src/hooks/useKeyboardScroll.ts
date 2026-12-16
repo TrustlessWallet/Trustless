@@ -59,9 +59,15 @@ export const useKeyboardScroll = ({
     return keyboardHeight > 0 ? keyboardHeight + keyboardOpenPaddingExtra : basePaddingBottom;
   }, [basePaddingBottom, keyboardHeight, keyboardOpenPaddingExtra]);
 
+  const focusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (focusTimer.current) clearTimeout(focusTimer.current);
+  }, []);
+
   const handleInputFocus = useCallback(() => {
     const delayMs = Platform.OS === 'ios' ? focusDelayIosMs : focusDelayAndroidMs;
-    setTimeout(() => {
+    if (focusTimer.current) clearTimeout(focusTimer.current);
+    focusTimer.current = setTimeout(() => {
       scrollViewRef.current?.scrollToEnd({ animated: true });
     }, delayMs);
   }, [focusDelayAndroidMs, focusDelayIosMs]);

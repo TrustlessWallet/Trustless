@@ -3,10 +3,11 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import ReceiveScreen from '../../screens/ReceiveScreen';
 import { useWallet } from '../../contexts/WalletContext';
 
+let mockMode = 'lightning';
 jest.mock('../../contexts/WalletContext', () => ({ useWallet: jest.fn() }));
 jest.mock('@react-navigation/native', () => ({ ...jest.requireActual('@react-navigation/native'),
     useNavigation: () => ({ setOptions: jest.fn(), goBack: jest.fn() }),
-    useRoute: () => ({ params: { mode: 'lightning' } }), useIsFocused: () => true,
+    useRoute: () => ({ params: { mode: mockMode } }), useIsFocused: () => true,
 }));
 jest.mock('../../contexts/ThemeContext', () => ({ useTheme: () => ({ isDark: true, theme: { colors: { primary: '#fff', background: '#000', muted: '#888' } } }) }));
 jest.mock('@expo/vector-icons', () => ({ Feather: 'Feather' }));
@@ -20,6 +21,7 @@ jest.mock('react-native-qrcode-svg', () => {
 
 let wallet: any;
 beforeEach(() => {
+    mockMode = 'lightning';
     wallet = {
         activeWallet: { id: 'a', derivedReceiveAddresses: [], derivedChangeAddresses: [], derivedAddressInfoCache: [] },
         loading: false, isLightningInitialized: true, defaultLightningInvoice: '', lightningAddress: '',
@@ -63,11 +65,59 @@ it('keeps the custom amount invoice when the background default rotates', async 
     expect(wallet.getLightningInvoice).toHaveBeenCalledWith(123);
 });
 
-it('does not silently truncate fractional sats when creating an invoice', () => {
+it('does not silently truncate fractional sats when creating an invoice', async () => {
     wallet.defaultLightningInvoice = 'default';
     const screen = render(<ReceiveScreen />);
-    fireEvent.press(screen.getByText('Set amount'));
+    fireEvent.press(await screen.findByText('Set amount'));
     fireEvent.changeText(screen.getByPlaceholderText('0'), '123.9');
     expect(screen.getByText('Save amount')).toBeDisabled();
     expect(wallet.getLightningInvoice).not.toHaveBeenCalled();
+});
+
+function receivePool(count: number, used = 0) {
+    mockMode = 'onchain';
+    const addresses = Array.from({ length: count }, (_, index) => ({ index, address: `address-${index}` }));
+    wallet.activeWallet = {
+        ...wallet.activeWallet,
+        derivedReceiveAddresses: addresses,
+        derivedAddressInfoCache: addresses.map(item => ({ ...item, balance: 0, tx_count: Number(item.index < used) })),
+    };
+}
+
+it.each([0, 7])('rotates immediately on the first tap with %i used addresses and no network refresh', used => {
+    receivePool(20 + used, used);
+    wallet.getOrCreateNextUnusedReceiveAddress = jest.fn(() => new Promise(() => {}));
+    const screen = render(<ReceiveScreen />);
+    const next = screen.getByLabelText('New address');
+    expect(screen.getByTestId('invoice-qr').props.children).toBe(`address-${used}`);
+    for (let tap = 1; tap <= 21; tap++) {
+        fireEvent.press(next);
+        expect(screen.getByTestId('invoice-qr').props.children).toBe(`address-${used + tap % 20}`);
+    }
+    expect(wallet.getOrCreateNextUnusedReceiveAddress).not.toHaveBeenCalled();
+    screen.unmount();
+});
+
+it('honors a tap made while the second address of an older wallet is still being prepared', async () => {
+    receivePool(1);
+    let resolve!: (value: any) => void;
+    wallet.getOrCreateNextUnusedReceiveAddress = jest.fn(() => new Promise(done => { resolve = done; }));
+    const screen = render(<ReceiveScreen />);
+    fireEvent.press(screen.getByLabelText('New address'));
+    expect(screen.getByLabelText('New address')).toBeDisabled();
+    expect(wallet.getOrCreateNextUnusedReceiveAddress).toHaveBeenCalledTimes(1);
+    await act(async () => { resolve({ address: 'address-1', index: 1 }); });
+    receivePool(20);
+    screen.rerender(<ReceiveScreen />);
+    expect(screen.getByTestId('invoice-qr').props.children).toBe('address-1');
+});
+
+it('lets the user retry a failed refill without losing the current QR', async () => {
+    receivePool(1);
+    wallet.getOrCreateNextUnusedReceiveAddress = jest.fn().mockResolvedValueOnce(null).mockReturnValue(new Promise(() => {}));
+    const screen = render(<ReceiveScreen />);
+    await screen.findByText(/Couldn’t prepare another address/);
+    fireEvent.press(screen.getByLabelText('New address'));
+    expect(wallet.getOrCreateNextUnusedReceiveAddress).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId('invoice-qr').props.children).toBe('address-0');
 });

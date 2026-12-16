@@ -1,6 +1,6 @@
 import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useMemo, useEffect } from 'react';
-import { View, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { Linking, View, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { Text } from '../components/StyledText';
 import * as Clipboard from 'expo-clipboard';
 import QRCode from 'react-native-qrcode-svg';
@@ -18,6 +18,7 @@ const SupportScreen = () => {
   const { theme, isDark } = useTheme();
   const styles = useMemo(() => getStyles(theme, isDark), [theme, isDark]);
   const [copied, setCopied] = useState(false);
+  const revision = React.useRef(0);
 
   const [method, setMethod] = useState<'bitcoin' | 'lightning'>('bitcoin');
   const donationAddress = method === 'lightning' ? LIGHTNING_DONATION_ADDRESS : DONATION_ADDRESS;
@@ -28,8 +29,10 @@ const SupportScreen = () => {
   }, [copied]);
   const copyToClipboard = async () => {
     appNotice.dismiss();
+    const request = ++revision.current;
     try {
       await Clipboard.setStringAsync(donationAddress);
+      if (revision.current !== request) return;
       setCopied(true);
     } catch { appNotice.show("Couldn’t copy the address. Select it to copy manually."); }
   };
@@ -38,40 +41,32 @@ const SupportScreen = () => {
     <View style={{ flex: 1 }}><ScrollView style={styles.container} contentContainerStyle={styles.content} bounces={false}>
       <Text style={styles.heading}>Ways to support us</Text>
       <Text style={styles.introText}>
-        Trustless is a free, open-source project. Here is how you can help:
+        Help improve Trustless by sharing feedback, reporting a bug or contributing code.
       </Text>
-
-      <View style={styles.listContainer}>
-        <View style={styles.bulletItem}>
-          <Text style={styles.bulletPoint}>1.</Text>
-          <Text style={styles.bulletText}>Actually use the app. This is the best way to show that our software is useful.</Text>
-        </View>
-        <View style={styles.bulletItem}>
-          <Text style={styles.bulletPoint}>2.</Text>
-          <Text style={styles.bulletText}>Tell your friends about us. Word of mouth is the strongest marketing.</Text>
-        </View>
-        <View style={styles.bulletItem}>
-          <Text style={styles.bulletPoint}>3.</Text>
-          <Text style={styles.bulletText}>Suggest improvements or report bugs. Reach us via the contact form in the app settings or raise an issue on GitHub.</Text>
-        </View>
-        <View style={styles.bulletItem}>
-          <Text style={styles.bulletPoint}>4.</Text>
-          <Text style={styles.bulletText}>If you are a developer, you can contribute to the code. Visit our GitHub repo to learn how.</Text>
-        </View>
-      </View>
+      {[
+        ['Send feedback', 'https://tally.so/r/Y5RyOz'],
+        ['Report a bug', 'https://github.com/TrustlessWallet/Trustless/issues'],
+        ['View source code', 'https://github.com/TrustlessWallet/Trustless'],
+      ].map(([label, url]) => (
+        <TouchableOpacity key={label} accessibilityRole="link" style={styles.supportLink}
+          onPress={() => { void Linking.openURL(url).catch(() => appNotice.show('Couldn’t open this link. Try again.')); }}>
+          <Text style={styles.bulletText}>{label}</Text>
+          <Feather name="external-link" size={18} color={theme.colors.primary} />
+        </TouchableOpacity>
+      ))}
 
       <View style={styles.separator} />
 
       <Text style={styles.heading}>Donate</Text>
       <Text style={styles.paragraph}>
-        If you are able, you can donate with Bitcoin or Lightning below to support the open source development. Thank you!
+        Support development with an on-chain or Lightning donation.
       </Text>
 
       <View style={styles.methodSelector} accessibilityRole="tablist">
         {(['bitcoin', 'lightning'] as const).map(option => (
           <TouchableOpacity key={option} accessibilityRole="tab" accessibilityState={{ selected: method === option }}
             style={[styles.methodTab, method === option && styles.selectedTab]}
-            onPress={() => { setMethod(option); setCopied(false); }}>
+            onPress={() => { revision.current++; setMethod(option); setCopied(false); }}>
             <Feather name={option === 'lightning' ? 'zap' : 'link'} size={18} color={method === option ? theme.colors.inversePrimary : theme.colors.primary} />
             <Text style={[styles.methodLabel, method === option && { color: theme.colors.inversePrimary }]}>{option === 'lightning' ? 'Lightning' : 'Bitcoin'}</Text>
           </TouchableOpacity>
@@ -85,7 +80,7 @@ const SupportScreen = () => {
             <Text style={styles.copiedText}>Copied!</Text>
           </View>
         )}
-        <TouchableOpacity style={styles.qrCodeWrapper} onPress={copyToClipboard} activeOpacity={0.8}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Copy donation QR content" style={styles.qrCodeWrapper} onPress={copyToClipboard} activeOpacity={0.8}>
           <QRCode 
             value={method === 'lightning' ? `lightning:${LIGHTNING_DONATION_ADDRESS}` : DONATION_ADDRESS}
             size={QR_SIZE} 
@@ -140,21 +135,9 @@ const getStyles = (theme: Theme, isDark: boolean) => StyleSheet.create({
     color: theme.colors.muted,
     marginBottom: 24,
   },
-  listContainer: {
-    marginBottom: 16,
-  },
-  bulletItem: {
-    flexDirection: 'row',
-    marginBottom: 12,
-    alignItems: 'flex-start',
-    paddingRight: 16,
-  },
-  bulletPoint: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: theme.colors.primary,
-    marginRight: 12,
-    width: 20,
+  supportLink: {
+    minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.colors.border,
   },
   bulletText: {
     fontSize: 16,

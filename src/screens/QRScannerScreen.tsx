@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { View, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Text } from '../components/StyledText';
 import { Feather } from '@expo/vector-icons';
-import { CameraView, useCameraPermissions, BarcodeScanningResult } from 'expo-camera';
+import { useScannerAccess } from '../hooks/useScannerAccess';
+import { CameraView, BarcodeScanningResult } from 'expo-camera';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types';
@@ -13,25 +14,19 @@ type QRScannerScreenNavigationProp = NativeStackNavigationProp<RootStackParamLis
 type QRScannerScreenRouteProp = RouteProp<RootStackParamList, 'QRScanner'>;
 
 export const QRScannerView = ({ onScanSuccess, onClose }: { onScanSuccess: (value: string) => void; onClose: () => void }) => {
-  const [permission, requestPermission] = useCameraPermissions();
+  const { permission, ask, busy, action, error } = useScannerAccess();
   const isScannedRef = useRef(false);
   const { theme } = useTheme(); 
   const styles = useMemo(() => getStyles(theme), [theme]); 
 
   const handleBarCodeScanned = (scanningResult: BarcodeScanningResult) => {
-    if (isScannedRef.current) return; 
+    if (isScannedRef.current || !scanningResult.data.trim()) return;
     isScannedRef.current = true;
     
-    const address = scanningResult.data.replace(/^(bitcoin:)/, '');
+    const address = scanningResult.data.trim().replace(/^bitcoin:/i, '');
     onScanSuccess(address);
     onClose();
   };
-
-  useEffect(() => {
-    if (!permission || !permission.granted) {
-      requestPermission();
-    }
-  }, [permission, requestPermission]);
 
   if (!permission) {
     return (
@@ -44,11 +39,11 @@ export const QRScannerView = ({ onScanSuccess, onClose }: { onScanSuccess: (valu
   if (!permission.granted) {
     return (
       <View style={styles.container}>
-        <Text style={styles.permissionText}>We need your permission to show the camera</Text>
-        <TouchableOpacity style={styles.permissionButton} onPress={requestPermission}>
+        <Text style={styles.permissionText}>{error || 'Allow camera access to scan QR codes.'}</Text>
+        <TouchableOpacity style={styles.permissionButton} accessibilityRole="button" disabled={busy} onPress={ask}>
           <View style={styles.buttonContentRowCentered}>
             <Feather name="camera" size={18} color={theme.colors.inversePrimary} />
-            <Text style={styles.permissionButtonText}>Grant Permission</Text>
+            <Text style={styles.permissionButtonText}>{action}</Text>
           </View>
         </TouchableOpacity>
       </View>

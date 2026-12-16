@@ -50,10 +50,23 @@ const WalletOptionsScreen = () => {
         set_is_editing_name(true);
     };
 
-    const handle_end_editing_name = () => {
-        if (!wallet) return;
-        updateWalletName(wallet.id, editing_name.trim());
-        set_is_editing_name(false);
+    const renaming = React.useRef(false);
+    const handle_end_editing_name = async () => {
+        if (!wallet || renaming.current) return;
+        const name = editing_name.trim();
+        if (!name || name === wallet.name) {
+            set_is_editing_name(false);
+            return;
+        }
+        renaming.current = true;
+        try {
+            await updateWalletName(wallet.id, name);
+            set_is_editing_name(false);
+        } catch {
+            appNotice.show('Couldn’t rename this wallet. Try again.');
+        } finally {
+            renaming.current = false;
+        }
     };
 
     const handle_backup_wallet = () => {
@@ -114,7 +127,7 @@ const WalletOptionsScreen = () => {
                             )}
                         </View>
                         {!is_editing_name && (
-                            <TouchableOpacity style={styles.edit_button} onPress={handle_start_editing_name}>
+                            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Rename wallet" style={styles.edit_button} onPress={handle_start_editing_name}>
                                 <Feather name="edit" size={18} color={theme.colors.primary} />
                             </TouchableOpacity>
                         )}

@@ -1,6 +1,7 @@
 import * as Location from 'expo-location';
 jest.mock('expo-location', () => ({ requestForegroundPermissionsAsync: jest.fn(), geocodeAsync: jest.fn() }));
 import React from 'react';
+import { Keyboard } from 'react-native';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import ShopSubmissionScreen from '../../screens/ShopSubmissionScreen';
 import { archiveShop, emptyDraft, readShopReceipts, readShop, saveShop } from '../../services/shopSubmission';
@@ -55,17 +56,27 @@ it('walks an owner from a confirmed pin to a receipt without saving credentials'
   global.fetch = request as typeof fetch;
   const view = render(<ShopSubmissionScreen walletId={wallet} onClose={jest.fn()} />);
   fireEvent.press(await view.findByText('Confirm location'));
+  expect(view.getByRole('progressbar').props.accessibilityValue.now).toBe(1);
   await view.findByText('Couldn’t check all nearby listings.');
   fireEvent.press(view.getByText('Continue anyway'));
   fireEvent.changeText(await view.findByLabelText('Public shop name'), 'Corner Cafe');
+  expect(view.getByRole('progressbar').props.accessibilityValue.now).toBe(2);
   fireEvent.press(view.getByText('Cafe'));
   fireEvent.press(view.getByText('Lightning'));
   fireEvent.press(view.getByText('Review shop'));
+  expect(view.getByRole('progressbar').props.accessibilityValue.now).toBe(3);
   fireEvent.press(view.getByText('Continue to BTC Map sign-in'));
+  expect(view.getByRole('progressbar').props.accessibilityValue.now).toBe(4);
+  const dismiss = jest.spyOn(Keyboard, 'dismiss').mockClear();
+  fireEvent.press(view.getByText('Sign in and submit'));
+  await view.findByText('Enter your BTC Map username and password.');
+  expect(dismiss).not.toHaveBeenCalled();
+  dismiss.mockRestore();
   fireEvent.changeText(view.getByLabelText('BTC Map username'), 'account');
   fireEvent.changeText(view.getByLabelText('BTC Map password'), 'example-secret');
   fireEvent.press(view.getByText('Sign in and submit'));
   expect(await view.findByText('Submitted for review')).toBeTruthy();
+  expect(view.queryByRole('progressbar')).toBeNull();
   expect(await readShop(wallet)).toEqual({ step: 'review', outcome: 'received', id: 8, draft: {
     ...emptyDraft, pin, name: 'Corner Cafe', category: 'cafe', lightning: true,
   } });
@@ -132,19 +143,25 @@ it('restores the original reviewed fields on back and rejects invalid changes', 
   await saveShop(wallet, { step: 'review', draft: shop });
   const view = render(<ShopSubmissionScreen walletId={wallet} onClose={jest.fn()} />);
   fireEvent.press(await view.findByText('Edit details'));
+  expect(view.getByRole('progressbar').props.accessibilityValue.now).toBe(2);
   fireEvent.changeText(view.getByLabelText('Public shop name'), '  ');
   fireEvent.press(view.getByText('Review shop'));
   await view.findByText('Enter the public shop name.');
   fireEvent.press(view.getByLabelText('Back'));
   expect(view.getByText('North')).toBeTruthy();
+  expect(view.getByRole('progressbar').props.accessibilityValue.now).toBe(3);
   expect(await readShop(wallet)).toEqual({ draft: shop, step: 'review' });
 });
 
 it('requires a deliberate pin and handles an empty search without a network call', async () => {
   mockResults([], []);
   const view = render(<ShopSubmissionScreen walletId="no-pin" initialPin={shop.pin} onClose={jest.fn()} />);
-  fireEvent.press(await view.findByLabelText('Search address'));
+  const search = await view.findByLabelText('Search address');
+  const dismiss = jest.spyOn(Keyboard, 'dismiss').mockClear();
+  fireEvent.press(search);
   await view.findByText('Enter a street and city to search.');
+  expect(dismiss).not.toHaveBeenCalled();
+  dismiss.mockRestore();
   fireEvent.press(view.getByText('Confirm location'));
   await view.findByText('Tap the map to place your shop first.');
   expect(global.fetch).not.toHaveBeenCalled();

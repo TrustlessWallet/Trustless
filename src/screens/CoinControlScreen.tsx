@@ -7,12 +7,11 @@ import { useWalletUTXOs, getWalletUtxoQueryAddresses } from '../hooks/useBalance
 import { UTXO, RootStackParamList } from '../types';
 import { useTheme } from '../contexts/ThemeContext';
 import { Theme } from '../constants/theme';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useBalanceVisibility } from '../hooks/useBalanceVisibility';
 import { formatBitcoinAddressShort } from '../constants/format';
 
 type RoutePropType = RouteProp<RootStackParamList, 'CoinControl'>;
 
-const HIDE_WALLET_BALANCE_KEY = '@hideWalletBalance';
 const formatBtc = (sats: number) => (sats / 100000000).toFixed(8);
 const formatTxidShort = (txid: string) => {
   if (!txid || txid.length <= 8) return txid;
@@ -29,7 +28,7 @@ const CoinControlScreen = () => {
   const styles = useMemo(() => getStyles(theme, isDark), [theme, isDark]);
   
   const [selectedUtxos, setSelectedUtxos] = useState<UTXO[]>([]);
-  const [hideBalance, setHideBalance] = useState(false);
+  const hideBalance = useBalanceVisibility(isFocused);
 
   // Same address set as SendScreen/BalanceDetailScreen, same react-query hook.
   // If SendScreen already fetched this wallet's UTXOs (which it does on focus),
@@ -41,6 +40,7 @@ const CoinControlScreen = () => {
 
   const {
     data: rawUtxos = [],
+    isError: coinsUnavailable,
     isLoading: loading,
     refetch: refetchUtxos,
   } = useWalletUTXOs(activeWallet?.id, queryAddresses);
@@ -56,15 +56,11 @@ const CoinControlScreen = () => {
     }
   }, [isFocused, queryAddresses.length, refetchUtxos]);
 
-  useEffect(() => {
-    const loadPreference = async () => {
-      const savedPref = await AsyncStorage.getItem(HIDE_WALLET_BALANCE_KEY);
-      setHideBalance(savedPref === 'true');
-    };
-    if (isFocused) {
-      loadPreference();
-    }
-  }, [isFocused]);
+
+  const selected = useMemo(() => {
+    const keys = new Set(selectedUtxos.map(coin => `${coin.txid}:${coin.vout}`));
+    return utxos.filter(coin => keys.has(`${coin.txid}:${coin.vout}`));
+  }, [selectedUtxos, utxos]);
 
   const handleSelectUtxo = (utxo: UTXO) => {
     setSelectedUtxos(prev => {
@@ -78,7 +74,8 @@ const CoinControlScreen = () => {
   };
 
   const handleConfirmSelection = () => {
-    onSelect(selectedUtxos);
+    if (!canConfirm) return;
+    onSelect(selected);
     navigation.goBack();
   };
 
@@ -87,8 +84,8 @@ const CoinControlScreen = () => {
     navigation.goBack();
   };
 
-  const totalSelected = selectedUtxos.reduce((sum, u) => sum + u.value, 0);
-  const canConfirm = totalSelected >= targetAmount;
+  const totalSelected = selected.reduce((sum, u) => sum + u.value, 0);
+  const canConfirm = !coinsUnavailable && selected.length > 0 && totalSelected >= targetAmount;
 
   const renderItem = ({ item }: { item: UTXO }) => {
     const isSelected = selectedUtxos.some(u => u.txid === item.txid && u.vout === item.vout);
@@ -96,6 +93,7 @@ const CoinControlScreen = () => {
 
     return (
       <TouchableOpacity
+        accessibilityRole="checkbox" accessibilityState={{ checked: isSelected }}
         style={[styles.row, isSelected && styles.rowSelected]}
         onPress={() => handleSelectUtxo(item)}
         activeOpacity={0.7}
@@ -122,11 +120,11 @@ const CoinControlScreen = () => {
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <View style={styles.amountBox}>
-            <Text style={styles.amountLabel}>Required Amount</Text>
+            <Text style={styles.amountLabel}>Required amount</Text>
             <Text style={styles.amountText}>{formatBtc(targetAmount)} <Text style={styles.orangeSymbol}>₿</Text></Text>
         </View>
         <View style={styles.amountBox}>
-            <Text style={styles.amountLabel}>Selected Amount</Text>
+            <Text style={styles.amountLabel}>Selected amount</Text>
             <Text style={[styles.amountText, totalSelected > 0 ? styles.selectedAmountText : {}]}>
               {hideBalance ? '*******' : (
                 <>{formatBtc(totalSelected)} <Text style={styles.orangeSymbol}>₿</Text></>
@@ -142,7 +140,12 @@ const CoinControlScreen = () => {
         contentContainerStyle={styles.listContent}
         style={styles.list}
         keyboardShouldPersistTaps="handled"
-        ListEmptyComponent={
+        ListHeaderComponent={coinsUnavailable ? (
+          <TouchableOpacity accessibilityRole="button" onPress={() => void refetchUtxos()}>
+            <Text style={styles.emptyText}>Coins unavailable. Tap to retry.</Text>
+          </TouchableOpacity>
+        ) : null}
+        ListEmptyComponent={coinsUnavailable ? null :
           <View style={styles.emptyContainer}>
             <Text style={styles.emptyText}>No spendable coins found.</Text>
           </View>
@@ -160,7 +163,7 @@ const CoinControlScreen = () => {
           onPress={handleConfirmSelection} 
           disabled={!canConfirm}
         >
-            <Text style={styles.confirmButtonText}>Use Selected Coins</Text>
+            <Text style={styles.confirmButtonText}>Use selected coins</Text>
         </TouchableOpacity>
       </View>
     </SafeAreaView>

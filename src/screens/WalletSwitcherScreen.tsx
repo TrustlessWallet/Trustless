@@ -21,20 +21,23 @@ const WalletSwitcherScreen = () => {
     const [switching_to_wallet_id, set_switching_to_wallet_id] = useState<string | null>(null);
 
 
+    const switching = React.useRef(false);
     const handle_switch_wallet = async (wallet_id: string) => {
     appNotice.dismiss();
-        if (switching_to_wallet_id) return;
+        if (switching.current) return;
         if (wallet_id === activeWallet?.id) {
             navigation.goBack();
             return;
         }
+        switching.current = true;
         set_switching_to_wallet_id(wallet_id);
         try {
             await switchWallet(wallet_id);
-            navigation.goBack();
+            if (navigation.isFocused()) navigation.goBack();
         } catch (error) {
             appNotice.show("Couldn’t switch wallets. Try again.");
         } finally {
+            switching.current = false;
             set_switching_to_wallet_id(null);
         }
     };
@@ -51,6 +54,7 @@ const WalletSwitcherScreen = () => {
 
         return (
             <TouchableOpacity
+                accessibilityState={{ selected: is_active, busy: is_switching }}
                 style={[styles.wallet_item, is_active && styles.active_item]}
                 onPress={() => handle_switch_wallet(item.id)}
                 activeOpacity={0.7}
@@ -69,7 +73,7 @@ const WalletSwitcherScreen = () => {
                                 <Feather name="eye" size={16} color={theme.colors.muted} />
                             </View>
                         )}
-                        <TouchableOpacity disabled={!!switching_to_wallet_id} style={styles.action_button} onPress={() => handle_open_options(item.id)}>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Options for ${item.name}`} hitSlop={8} disabled={!!switching_to_wallet_id} style={styles.action_button} onPress={() => handle_open_options(item.id)}>
                             <Feather name="more-vertical" size={20} color={theme.colors.primary} />
                         </TouchableOpacity>
                     </View>

@@ -1,3 +1,4 @@
+import { RECEIVE_GAP_LIMIT } from '../constants/wallet';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { View, StyleSheet, TouchableOpacity, Share, Clipboard, ActivityIndicator, Linking, KeyboardAvoidingView, Platform, Pressable, Modal, ScrollView, TextInput } from 'react-native';
@@ -14,7 +15,7 @@ import { Theme } from '../constants/theme';
 import { EXPLORER_UI_URL, COIN_TYPE, IS_TESTNET } from '../constants/network';
 import { formatBitcoinAddressShort } from '../constants/format';
 import { AddressText } from '../components/AddressText';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useBalanceVisibility } from '../hooks/useBalanceVisibility';
 import GlassIconButton from '../components/GlassIconButton';
 import { GlassView } from '../components/GlassView';
 
@@ -22,8 +23,7 @@ type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'Receive'>;
 type ReceiveScreenRouteProp = RouteProp<RootStackParamList, 'Receive'>;
 
 
-const UNUSED_BUFFER_SIZE = 20;
-const HIDE_WALLET_BALANCE_KEY = '@hideWalletBalance';
+
 
 const format_btc = (sats: number) => (sats / 100000000).toFixed(8);
 
@@ -53,7 +53,10 @@ const ReceiveScreen = () => {
 
   const [copied, set_copied] = useState(false);
   const [address_offset, set_address_offset] = useState(0);
-  const [hideBalance, setHideBalance] = useState(false);
+  const [awaitingNext, setAwaitingNext] = useState(false);
+  const [retryPool, setRetryPool] = useState(0);
+  const [poolError, setPoolError] = useState(false);
+  const hideBalance = useBalanceVisibility(isFocused);
   const scroll_ref = useRef<ScrollView>(null);
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -93,17 +96,10 @@ const ReceiveScreen = () => {
 
   useEffect(() => {
     set_address_offset(0);
+    setAwaitingNext(false);
+    setPoolError(false);
   }, [activeWallet?.id]);
 
-  useEffect(() => {
-    const loadPreference = async () => {
-      const savedPref = await AsyncStorage.getItem(HIDE_WALLET_BALANCE_KEY);
-      setHideBalance(savedPref === 'true');
-    };
-    if (isFocused) {
-      loadPreference();
-    }
-  }, [isFocused]);
 
   useEffect(() => {
     setAppliedAmountSats(0);
@@ -158,19 +154,35 @@ const ReceiveScreen = () => {
       .sort((a, b) => a.index - b.index);
   }, [activeWallet]);
 
+  // The provider republishes callbacks when unrelated Lightning state changes.
+  // Request each missing index once and let the next published address advance the pool.
+  const nextAddress = useRef(getOrCreateNextUnusedReceiveAddress);
+  nextAddress.current = getOrCreateNextUnusedReceiveAddress;
+  const last = activeWallet?.derivedReceiveAddresses.at(-1);
   useEffect(() => {
-    if (wallet_loading || !activeWallet) return;
-    if (all_unused_addresses.length < UNUSED_BUFFER_SIZE) {
-      const last_derived = activeWallet.derivedReceiveAddresses[activeWallet.derivedReceiveAddresses.length - 1];
-      if (last_derived) {
-        getOrCreateNextUnusedReceiveAddress(last_derived.address, last_derived.index)
-          .catch(err => console.error("Failed to generate buffer address:", err));
-      }
+    if (!isFocused || mode !== 'onchain' || wallet_loading || !last || all_unused_addresses.length >= RECEIVE_GAP_LIMIT) return;
+    let current = true;
+    const failed = () => {
+      if (!current) return;
+      setPoolError(true);
+      setAwaitingNext(false);
+    };
+    void nextAddress.current(last.address, last.index).then(result => {
+      if (!result) failed();
+      else if (current) setPoolError(false);
+    }).catch(failed);
+    return () => { current = false; };
+  }, [isFocused, mode, wallet_loading, activeWallet?.id, last?.address, last?.index, all_unused_addresses.length, retryPool]);
+
+  useEffect(() => {
+    if (awaitingNext && all_unused_addresses.length > 1) {
+      set_address_offset(1);
+      setAwaitingNext(false);
     }
-  }, [all_unused_addresses.length, activeWallet, wallet_loading, getOrCreateNextUnusedReceiveAddress]);
+  }, [awaitingNext, all_unused_addresses.length]);
 
   const displayable_addresses = useMemo(() => {
-    return all_unused_addresses.slice(0, UNUSED_BUFFER_SIZE);
+    return all_unused_addresses.slice(0, RECEIVE_GAP_LIMIT);
   }, [all_unused_addresses]);
 
   const current_display_data = useMemo(() => {
@@ -277,8 +289,15 @@ const ReceiveScreen = () => {
   };
 
   const handle_next_address = () => {
-    if (displayable_addresses.length > 0) {
+    set_copied(false);
+    if (displayable_addresses.length > 1) {
       set_address_offset(prev => (prev + 1) % displayable_addresses.length);
+    } else {
+      setAwaitingNext(true);
+      if (poolError) {
+        setPoolError(false);
+        setRetryPool(value => value + 1);
+      }
     }
   };
 
@@ -295,7 +314,8 @@ const ReceiveScreen = () => {
     if (updateAddressLabel && current_display_data.address) {
       const cleanLabel = labelInput.trim();
       const finalLabel = cleanLabel === defaultAddressName || cleanLabel === '' ? '' : cleanLabel;
-      await updateAddressLabel(current_display_data.address, finalLabel);
+      try { await updateAddressLabel(current_display_data.address, finalLabel); }
+      catch { appNotice.show('Couldn’t save the address label. Try again.'); return; }
     }
     setIsEditingLabel(false);
   };
@@ -321,6 +341,36 @@ const ReceiveScreen = () => {
       })
       .sort((a, b) => a.index - b.index);
   }, [activeWallet]);
+
+  // Keep the address history out of the QR rotation render path.
+  const usedRows = useMemo(() => mode !== 'onchain' ? null :
+    used_addresses.map((item) => {
+      const balance = item.balance;
+      return (
+        <TouchableOpacity
+          key={item.index.toString()}
+          style={styles.row}
+          onPress={() => handle_view_details(item.address)}
+        >
+          <View style={styles.addressContainer}>
+            <Text style={styles.addressLabelListText}>{item.label || `Address ${item.index}`}</Text>
+            <Text style={styles.addressShortText}>{formatBitcoinAddressShort(item.address)}</Text>
+            <Text style={styles.derivationPath}>{path_prefix}/0/{item.index}</Text>
+          </View>
+          <View style={styles.balanceContainer}>
+            <Text style={styles.balanceText}>
+              {hideBalance ? '*******' : (
+                <>{format_btc(balance)} <Text style={styles.orangeSymbol}>₿</Text></>
+              )}
+            </Text>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Open address in block explorer" onPress={() => handle_open_explorer(item.address)}>
+              <Feather name="external-link" size={18} color={theme.colors.primary} />
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      );
+    })
+  , [mode, used_addresses, hideBalance, styles, path_prefix, navigation, theme.colors.primary, appNotice.show]);
 
   const loading_info = wallet_loading || !activeWallet;
   const currentLnString = (appliedAmountSats === 0 && lightningAddress) ? lightningAddress : lightningInvoice;
@@ -526,6 +576,9 @@ const ReceiveScreen = () => {
               </View>
             </View>
 
+            {poolError && displayable_addresses.length < 2 && (
+              <Text accessibilityRole="alert" style={{ color: theme.colors.error }}>Couldn’t prepare another address. Tap New address to retry.</Text>
+            )}
             <View style={styles.actionsContainer}>
               <TouchableOpacity style={styles.actionButton} onPress={() => copy_to_clipboard(current_display_data.address)}>
                 <Feather name="copy" size={24} color={theme.colors.primary} />
@@ -535,9 +588,12 @@ const ReceiveScreen = () => {
               <TouchableOpacity
                 style={[styles.actionButton, loading_info && styles.actionButtonDisabled]}
                 onPress={handle_next_address}
-                disabled={loading_info}
+                accessibilityRole="button"
+                accessibilityLabel="New address"
+                accessibilityState={{ busy: awaitingNext }}
+                disabled={loading_info || awaitingNext || !last}
               >
-                <Feather name="refresh-cw" size={24} color={theme.colors.primary} />
+                {awaitingNext ? <ActivityIndicator color={theme.colors.bitcoin} /> : <Feather name="refresh-cw" size={24} color={theme.colors.primary} />}
                 <Text style={styles.actionButtonText}>New address</Text>
               </TouchableOpacity>
 
@@ -553,32 +609,7 @@ const ReceiveScreen = () => {
                 {wallet_loading && <ActivityIndicator color={theme.colors.bitcoin} />}
               </View>
 
-              {used_addresses.map((item) => {
-                const balance = item.balance;
-                return (
-                  <TouchableOpacity
-                    key={item.index.toString()}
-                    style={styles.row}
-                    onPress={() => handle_view_details(item.address)}
-                  >
-                    <View style={styles.addressContainer}>
-                      <Text style={styles.addressLabelListText}>{item.label || `Address ${item.index}`}</Text>
-                      <Text style={styles.addressShortText}>{formatBitcoinAddressShort(item.address)}</Text>
-                      <Text style={styles.derivationPath}>{path_prefix}/0/{item.index}</Text>
-                    </View>
-                    <View style={styles.balanceContainer}>
-                      <Text style={styles.balanceText}>
-                        {hideBalance ? '*******' : (
-                          <>{format_btc(balance)} <Text style={styles.orangeSymbol}> </Text></>
-                        )}
-                      </Text>
-                      <TouchableOpacity onPress={() => handle_open_explorer(item.address)}>
-                        <Feather name="external-link" size={18} color={theme.colors.primary} />
-                      </TouchableOpacity>
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
+              {usedRows}
             </>}
           </>
         ) : (
@@ -687,7 +718,7 @@ const ReceiveScreen = () => {
                               <Text style={{ color: theme.colors.bitcoin }}>{appliedAmountSats.toLocaleString()}</Text>
                               <Text style={{ color: theme.colors.primary }}> sats</Text>
                             </Text>
-                            <Pressable hitSlop={8} onPress={handleDiscardAmount}>
+                            <Pressable hitSlop={8} accessibilityRole="button" accessibilityLabel="Remove request amount" onPress={handleDiscardAmount}>
                               <Feather name="x" size={14} color={theme.colors.primary} />
                             </Pressable>
                           </View>

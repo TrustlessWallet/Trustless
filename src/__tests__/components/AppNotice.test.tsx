@@ -18,7 +18,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
   jest.spyOn(AccessibilityInfo, 'isScreenReaderEnabled').mockResolvedValue(false);
-  jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+  jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockClear().mockImplementation(() => {});
 });
 afterEach(() => { jest.clearAllTimers(); jest.useRealTimers(); jest.restoreAllMocks(); });
 
@@ -97,41 +97,50 @@ it('announces feedback and leaves it available until dismissed with a screen rea
   expect(view.queryByText('Couldn’t save your settings. Try again.')).toBeNull();
 });
 
-it('measures keyboard overlap within the local sheet without applying it twice', async () => {
-  const keyboardEvents: Record<string, (event: any) => void> = {};
-  const addKeyboardListener = Keyboard.addListener.bind(Keyboard);
-  jest.spyOn(Keyboard, 'addListener').mockImplementation((event, callback) => {
-    keyboardEvents[event] = callback;
-    return addKeyboardListener(event, callback);
-  });
-  let hostBottom = 800;
-  const view = render(<AppNotice message="Try again" dismiss={jest.fn()} />);
-  view.getByTestId('app-notice-host').parent!.instance.measureInWindow.mockImplementation((callback: (...args: number[]) => void) => callback(0, 100, 390, hostBottom - 100));
-  await act(async () => {});
-  const frame = keyboardEvents.keyboardWillChangeFrame ?? keyboardEvents.keyboardDidShow;
-  act(() => frame({ endCoordinates: { screenY: 500 } }));
-  expect(StyleSheet.flatten(view.getByTestId('app-notice-anchor').props.style).bottom).toBe(312);
-  hostBottom = 500; // Parent KeyboardAvoidingView has already resized.
-  fireEvent(view.getByTestId('app-notice-host'), 'layout', { nativeEvent: { layout: { height: 400 } } });
-  expect(StyleSheet.flatten(view.getByTestId('app-notice-anchor').props.style).bottom).toBe(42);
-  act(() => keyboardEvents.keyboardDidHide({}));
-  expect(StyleSheet.flatten(view.getByTestId('app-notice-anchor').props.style).paddingLeft).toBe(24);
-});
-
-it('positions a newly opened notice above a keyboard that was already shown', async () => {
+function keyboardEvents() {
   const events: Record<string, (event: any) => void> = {};
   const original = Keyboard.addListener.bind(Keyboard);
   jest.spyOn(Keyboard, 'addListener').mockImplementation((event, callback) => {
     events[event] = callback;
     return original(event, callback);
   });
+  return events;
+}
+
+it('moves a visible message to the top without restarting its timer or announcement', async () => {
+  const events = keyboardEvents();
   const view = render(<Harness />);
-  act(() => events.keyboardDidShow({ endCoordinates: { screenY: 500 } }));
+  await act(async () => notice.show('Try again'));
+  const anchor = () => StyleSheet.flatten(view.getByTestId('app-notice-anchor').props.style);
+  expect(anchor().bottom).toBe(42);
+  act(() => jest.advanceTimersByTime(5000));
+  act(() => events.keyboardWillShow({}));
+  expect(anchor().top).toBe(16);
+  expect(anchor().bottom).toBeUndefined();
+  act(() => events.keyboardDidShow({}));
+  act(() => events.keyboardDidHide({}));
+  expect(anchor().bottom).toBe(42);
+  expect(anchor().top).toBeUndefined();
+  expect(AccessibilityInfo.announceForAccessibility).toHaveBeenCalledTimes(1);
+  act(() => jest.advanceTimersByTime(1500));
+  expect(view.queryByText('Try again')).toBeNull();
+});
+
+it('opens and replaces messages at the top when the keyboard appeared first', async () => {
+  const events = keyboardEvents();
+  const view = render(<Harness />);
+  act(() => events.keyboardDidShow({}));
   await act(async () => notice.show('Enter an address'));
-  view.getByTestId('app-notice-host').parent!.instance.measureInWindow.mockImplementation(
-    (callback: (...args: number[]) => void) => callback(0, 100, 390, 700));
-  fireEvent(view.getByTestId('app-notice-host'), 'layout', { nativeEvent: { layout: { height: 700 } } });
-  expect(StyleSheet.flatten(view.getByTestId('app-notice-anchor').props.style).bottom).toBe(312);
+  await act(async () => notice.show('Try again'));
+  expect(StyleSheet.flatten(view.getByTestId('app-notice-anchor').props.style).top).toBe(16);
+  expect(Keyboard.addListener).toHaveBeenCalledTimes(3);
+});
+
+it('reads an already visible keyboard before the first layout', async () => {
+  jest.spyOn(Keyboard, 'isVisible').mockReturnValue(true);
+  const view = render(<AppNotice message="Enter an address" dismiss={jest.fn()} />);
+  expect(StyleSheet.flatten(view.getByTestId('app-notice-anchor').props.style).top).toBe(16);
+  await act(async () => {});
 });
 
 it('finishes animated dismissal before the auto-hide deadline and leaves the next notice intact', async () => {
@@ -147,4 +156,27 @@ it('finishes animated dismissal before the auto-hide deadline and leaves the nex
   await act(async () => notice.show('Latest'));
   act(() => jest.advanceTimersByTime(500));
   expect(view.getByText('Latest')).toBeTruthy();
+});
+
+it('shares listeners across screens and keeps keyboard events out of form renders', async () => {
+  const events = keyboardEvents();
+  let renders = 0;
+  function Form() {
+    renders++;
+    notice = useAppNotice();
+    return <View>{notice.pill}</View>;
+  }
+  const view = render(<><Harness visible={false} /><Form /></>);
+  await act(async () => notice.show('Still editing'));
+  const pill = notice.pill;
+  const before = renders;
+  for (let i = 0; i < 20; i++) {
+    act(() => events.keyboardDidShow({}));
+    act(() => events.keyboardDidHide({}));
+  }
+  expect(renders).toBe(before);
+  expect(Keyboard.addListener).toHaveBeenCalledTimes(3);
+  view.rerender(<><Harness visible={false} /><Form /></>);
+  expect(notice.pill).toBe(pill);
+  expect(AccessibilityInfo.announceForAccessibility).toHaveBeenCalledTimes(1);
 });

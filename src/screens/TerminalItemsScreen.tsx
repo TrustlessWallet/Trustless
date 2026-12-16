@@ -1,6 +1,6 @@
 import { useAppNotice } from '../components/AppNotice';
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Animated, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useIsFocused } from '@react-navigation/native';
 import { Feather } from '@expo/vector-icons';
@@ -42,8 +42,9 @@ export default function TerminalItemsScreen({ walletId, network, onClose, onEdit
   const screenScope = `${network}:${walletId}`;
   const ownerCurrent = () => mounted.current && ownerRef.current && currentScope.current === screenScope;
   const proGate = useTerminalProGate({ allowed: focused && ownerAllowed, scope: `${network}:${walletId}:items` });
-  const needsPro = pro.status !== 'pro' && items.length >= FREE_TERMINAL_ITEM_LIMIT;
-  const add = () => { if (!ownerCurrent() || busyRef.current || readError) return; if (needsPro) proGate.requirePro(() => { if (ownerCurrent()) onEdit(); }); else onEdit(); };
+  const catalogReady = loadedScope === screenScope && !readError;
+  const needsPro = catalogReady && pro.status !== 'pro' && items.length >= FREE_TERMINAL_ITEM_LIMIT;
+  const add = () => { if (!ownerCurrent() || busyRef.current || !catalogReady) return; if (needsPro) proGate.requirePro(() => { if (ownerCurrent()) onEdit(); }); else onEdit(); };
   const scrollY = useRef(new Animated.Value(0)).current;
   const fadeOpacity = scrollY.interpolate({ inputRange: [0, 100], outputRange: [0, 1], extrapolate: 'clamp' });
 
@@ -55,7 +56,9 @@ export default function TerminalItemsScreen({ walletId, network, onClose, onEdit
   };
   useEffect(() => {
     mounted.current = true;
-    setItems(getCachedTerminalItems(walletId, network) ?? []);
+    const snapshot = getCachedTerminalItems(walletId, network);
+    setItems(snapshot ?? []);
+    setLoadedScope(snapshot ? screenScope : null);
     if (focused && ownerAllowed) void load();
     return () => { mounted.current = false; ++loadRevision.current; };
   }, [walletId, network, focused, ownerAllowed]);
@@ -76,9 +79,9 @@ export default function TerminalItemsScreen({ walletId, network, onClose, onEdit
   return <View style={{ flex: 1 }}><><View style={[styles.root, { backgroundColor: theme.colors.background }]}>
     <Animated.View pointerEvents="none" style={[styles.scrollFade, { opacity: fadeOpacity }]}><LinearGradient colors={[theme.colors.background, theme.colors.background + 'CC', theme.colors.background + '66', theme.colors.background + '00']} locations={[0, 0.4, 0.7, 1]} style={StyleSheet.absoluteFill} /></Animated.View>
     <TerminalSheetHeader title="Items" closeLabel="Close items" onClose={onClose} />
-    <Animated.FlatList data={readError ? [] : items} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" keyExtractor={item => item.id} extraData={busy} initialNumToRender={12} maxToRenderPerBatch={12} windowSize={5} style={styles.scroll} onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })} scrollEventThrottle={16} contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} contentContainerStyle={[styles.content, !readError && items.length === 0 && styles.emptyContent, { paddingBottom: 24 }]}
+    <Animated.FlatList data={catalogReady ? items : []} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" keyExtractor={item => item.id} extraData={busy} initialNumToRender={12} maxToRenderPerBatch={12} windowSize={5} style={styles.scroll} onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })} scrollEventThrottle={16} contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} contentContainerStyle={[styles.content, !readError && items.length === 0 && styles.emptyContent, { paddingBottom: 24 }]}
       ListEmptyComponent={readError ? <View><Text allowFontScaling maxFontSizeMultiplier={2} style={[styles.message, { color: theme.colors.muted }]}>Saved items are unavailable.</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel="Retry items" onPress={() => { void load(); }}><Text style={[styles.link, { color: theme.colors.bitcoin }]}>Retry</Text></TouchableOpacity></View>
-        : loadedScope === screenScope ? <Text allowFontScaling maxFontSizeMultiplier={2} style={[styles.emptyText, { color: theme.colors.muted }]}>{'No items yet'}</Text> : null}
+        : loadedScope === screenScope ? <Text allowFontScaling maxFontSizeMultiplier={2} style={[styles.emptyText, { color: theme.colors.muted }]}>{'No items yet'}</Text> : <ActivityIndicator accessibilityLabel="Loading items" color={theme.colors.bitcoin} />}
       renderItem={({ item }) => <View key={item.id} style={[styles.itemRow, { borderBottomColor: theme.colors.border }]}>
             <View style={styles.itemInfo}><Text allowFontScaling maxFontSizeMultiplier={2} style={[styles.itemName, { color: theme.colors.primary }]}>{item.name}</Text><Text allowFontScaling maxFontSizeMultiplier={2} style={[styles.itemPrice, { color: theme.colors.muted }]}>{formatTerminalBasketAmount(item.unitPrice, item.unit)}</Text></View>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Edit ${item.name}`} disabled={busy} onPress={() => { if (ownerCurrent()) onEdit(item); }} style={styles.iconButton}><Feather name="edit" size={18} color={theme.colors.primary} /></TouchableOpacity>
@@ -87,7 +90,7 @@ export default function TerminalItemsScreen({ walletId, network, onClose, onEdit
     />
     <View style={[styles.footer, { paddingBottom: insets.bottom + 24, backgroundColor: theme.colors.background, borderTopColor: theme.colors.border }]}>
       {needsPro ? <Text allowFontScaling maxFontSizeMultiplier={2} style={[styles.limitHint, { color: theme.colors.muted }]}>5 items included. Go unlimited with Pro.</Text> : null}
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel={needsPro ? 'Upgrade to Terminal Pro' : 'Add item'} disabled={busy || readError} onPress={add} style={[styles.add, { backgroundColor: theme.colors.primary, opacity: busy || readError ? 0.55 : 1 }]}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={needsPro ? 'Upgrade to Terminal Pro' : 'Add item'} disabled={busy || !catalogReady} onPress={add} style={[styles.add, { backgroundColor: theme.colors.primary, opacity: busy || !catalogReady ? 0.55 : 1 }]}>
         <Text allowFontScaling maxFontSizeMultiplier={2} style={{ textAlign: 'center', color: theme.colors.inversePrimary, fontFamily: 'SpaceMono-Bold', fontSize: 16 }}>{needsPro ? 'Upgrade to Pro' : 'Add item'}</Text>
       </TouchableOpacity>
     </View>

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { View, StyleSheet, TouchableOpacity, ActivityIndicator, ScrollView, Alert, Dimensions } from 'react-native';
 import { Text } from '../components/StyledText';
 import QRCode from 'react-native-qrcode-svg';
-import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
+import { useNavigation, useRoute, useIsFocused, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types';
 import { useWallet } from '../contexts/WalletContext';
@@ -17,6 +17,7 @@ type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'ExportPSBT'
 const ExportPSBTScreen = () => {
     const [unsignedPsbtString, setUnsignedPsbtString] = useState<string>('');
     const navigation = useNavigation<NavigationProp>();
+    const focused = useIsFocused();
     const route = useRoute<RouteParams>();
     const { activeWallet } = useWallet();
     const { theme, isDark } = useTheme();
@@ -38,6 +39,8 @@ const ExportPSBTScreen = () => {
     useEffect(() => {
         try {
             const base64Psbt = buildPSBT(activeWallet, recipientAddress, amount, unit, fee, utxos);
+            setFrameIndex(0);
+            setError(null);
             setUnsignedPsbtString(base64Psbt);
 
             const parts = encodePSBTtoUR(base64Psbt);
@@ -49,12 +52,12 @@ const ExportPSBTScreen = () => {
     }, [activeWallet, amount, fee, recipientAddress, unit, utxos]);
 
     useEffect(() => {
-        if (qrFrames.length <= 1) return;
+        if (!focused || qrFrames.length <= 1) return;
         const interval = setInterval(() => {
             setFrameIndex(prev => (prev + 1) % qrFrames.length);
         }, 400);
         return () => clearInterval(interval);
-    }, [qrFrames]);
+    }, [qrFrames, focused]);
 
     const handleImportScan = () => {
         navigation.navigate('ImportPSBT', {
@@ -88,7 +91,7 @@ const ExportPSBTScreen = () => {
                 {qrFrames.length > 0 ? (
                     <View style={styles.qrContainer}>
                         <QRCode
-                            value={qrFrames[frameIndex]}
+                            value={qrFrames[frameIndex] ?? qrFrames[0]}
                             size={qrSize}
                             backgroundColor={theme.colors.background}
                             color={theme.colors.primary}

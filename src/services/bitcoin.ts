@@ -187,7 +187,8 @@ export const testNodeConnection = async (custom_url: string): Promise<boolean> =
 };
 
 export const fetchAddressInfoBatch = async (
-    addresses: string[]
+    addresses: string[],
+    options: AddressFetchOptions = {}
 ): Promise<{ address: string; balance: number; tx_count: number }[]> => {
     if (addresses.length === 0) return [];
     try {
@@ -198,6 +199,8 @@ export const fetchAddressInfoBatch = async (
 
         const hashes = map.map(m => m.hash);
 
+        if (options.strict && hashes.length !== addresses.length) throw new Error('Invalid address');
+
         // Chunk size = 25 for faster background syncing
         const hashChunks = chunkArray(hashes, 25);
         let balances: any[] = [];
@@ -206,6 +209,14 @@ export const fetchAddressInfoBatch = async (
         for (const chunk of hashChunks) {
             const b = await electrumBatchGetBalance(chunk) as any[];
             const h = await electrumBatchGetHistory(chunk) as any[];
+            if (options.strict) {
+                requireBatchResults(b, chunk.length, value => value &&
+                    Number.isSafeInteger(value.confirmed) && value.confirmed >= 0 &&
+                    Number.isSafeInteger(value.unconfirmed) &&
+                    Number.isSafeInteger(value.confirmed + value.unconfirmed) &&
+                    value.confirmed + value.unconfirmed >= 0);
+                requireBatchResults(h, chunk.length, validHistory);
+            }
             balances = balances.concat(b);
             histories = histories.concat(h);
         }
@@ -229,7 +240,7 @@ export const fetchAddressInfoBatch = async (
 };
 
 export const fetchAddressBalances = async (addresses: string[]): Promise<number[]> => {
-    const info = await fetchAddressInfoBatch(addresses);
+    const info = await fetchAddressInfoBatch(addresses, { strict: true });
     const map = new Map(info.map(i => [i.address, i.balance]));
     return addresses.map(a => map.get(a) || 0);
 };
