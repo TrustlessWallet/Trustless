@@ -1,5 +1,5 @@
 import { ActionButton } from '../components/ActionButton';
-import { transactionCounterparty } from '../constants/format';
+import { transactionCounterparty, transactionDisplay } from '../constants/format';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useMemo, useEffect } from 'react';
 import { View, StyleSheet, ScrollView, Linking, ActivityIndicator } from 'react-native';
@@ -19,7 +19,6 @@ import { useQuery } from '@tanstack/react-query';
 import GlassIconButton from '../components/GlassIconButton';
 
 type RoutePropType = RouteProp<RootStackParamList, 'TransactionDetails'>;
-const formatBtc = (sats: number) => (sats / 100000000).toFixed(8);
 
 const DetailRow = ({ label, value, isAddress, styles, valueStyle }: { label: string, value: string, isAddress?: boolean, styles: ReturnType<typeof getStyles>, valueStyle?: any }) => (
   <View style={styles.detailRow}>
@@ -126,15 +125,13 @@ const TransactionDetailsScreen = () => {
   const ocTx = tx as unknown as Transaction;
 
   const txId = isLightning ? lnTx.paymentHash : ocTx.txid;
-  const amountSats = isLightning ? Math.floor(lnTx.amountMsat / 1000) : ocTx.amount;
+  const display = transactionDisplay(tx);
   const feeSats = isLightning ? lnTx.feeMsat / 1000 : ocTx.fee;
   const lightningMethod = typeof lnTx.paymentMethod === 'number' ? lnTx.paymentMethod : null;
   const lightningFeeLabel = lightningMethod === 4 || lightningMethod === 5 ? "Swap / Setup fee" : "Fee";
-  const timestamp = isLightning ? lnTx.paymentTime : ocTx.status?.block_time;
   const isConfirmed = isLightning ? lnTx.status === 'complete' : ocTx.status?.confirmed;
-  const dateStr = timestamp ? new Date(timestamp * 1000).toLocaleString() : 'Pending';
 
-  let otherAddress = isLightning ? (lnTx.description || 'Lightning invoice') : 'Unknown';
+  let otherAddress = isLightning ? display.description! : 'Unknown';
   let isOtherAddressValid = false;
 
   if (!isLightning) {
@@ -152,21 +149,13 @@ const TransactionDetailsScreen = () => {
       <View style={styles.header}>
         <Text style={styles.amountText}>
           {hideBalance ? '*******' : (
-            <>{isSend ? '-' : '+'} {formatBtc(amountSats)} <Text style={styles.orangeSymbol}>₿</Text></>
+            <>{display.amount} <Text style={styles.orangeSymbol}>₿</Text></>
           )}
         </Text>
       </View>
       <View style={styles.detailsContainer}>
-        <DetailRow label="Date" value={dateStr} styles={styles} />
-        <DetailRow
-          label="Status"
-          value={
-            isLightning
-              ? (lnTx.status === 'complete' ? 'Completed' : lnTx.status === 'failed' ? 'Failed' : 'Pending')
-              : (isConfirmed ? 'Completed' : 'Pending')
-          }
-          styles={styles}
-        />
+        <DetailRow label="Date" value={display.date} styles={styles} />
+        <DetailRow label="Status" value={display.status} styles={styles} />
         {isLightning ? (
           <DetailRow label="Description" value={otherAddress as string} styles={styles} />
         ) : (

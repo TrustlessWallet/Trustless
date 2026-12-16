@@ -1,5 +1,6 @@
 import { ActionButton } from '../components/ActionButton';
-import { transactionCounterparty } from '../constants/format';
+import { useBalanceOpacity, useSyncLabel } from '../hooks/useWalletPresentation';
+import TransactionRow from '../components/TransactionRow';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useEffect, useMemo, useCallback, useRef, useContext } from 'react';
 import { View, StyleSheet, TouchableOpacity, ActivityIndicator, Animated, RefreshControl, Modal, Pressable, Vibration, Easing, useWindowDimensions, Platform } from 'react-native';
@@ -15,7 +16,7 @@ import { useWallet } from '../contexts/WalletContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from '../contexts/ThemeContext';
 import { Theme } from '../constants/theme';
-import { formatBitcoinAddressShort } from '../constants/format';
+import { formatWalletBtc } from '../constants/format';
 import { useWalletTransactions, useTipHeight } from '../hooks/useBalance';
 import { LinearGradient } from 'expo-linear-gradient';
 import { GlassView } from '../components/GlassView';
@@ -38,16 +39,6 @@ const NFC_HOLD_DURATION = 400;
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'MainTabs'>;
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
-
-const btcFormatter = new Intl.NumberFormat('en-US', {
-    maximumFractionDigits: 8,
-    minimumFractionDigits: 8,
-});
-
-const formatBalance = (sats: number) => {
-    const btc = (sats || 0) / 100000000;
-    return btcFormatter.format(btc).replace(/,/g, ' ');
-};
 
 const extractSatsFromBolt11 = (invoice: string): number => {
     const match = invoice.toLowerCase().match(/^ln(bc|tb|bcrt)(\d+)([munp]?)/);
@@ -75,7 +66,7 @@ const safeHaptic = (style: any) => {
 };
 
 const WalletScreen = () => {
-    const { height: screenHeight } = useWindowDimensions();
+    const { height: screenHeight, width: screenWidth } = useWindowDimensions();
     const { theme } = useTheme();
     const styles = useMemo(() => getStyles(theme, screenHeight), [theme, screenHeight]);
 
@@ -94,20 +85,25 @@ const WalletScreen = () => {
         isLightningInitialized,
         lightningInitError,
         lightningSyncing,
+        lightningSyncError, lightningLastSyncedAt,
+        balanceFetchStatus, balanceSyncFailed, balanceUpdatedAt,
         isWalletSwitching
     } = useWallet();
   const appNotice = useAppNotice(activeWallet?.id ?? 'no-wallet');
 
-    const [hideBalance, setHideBalance] = useState(true);
+    const [balanceHidden, setHideBalance] = useState(true);
     const [balancePreferenceReady, setBalancePreferenceReady] = useState(false);
     const [modePreferenceReady, setModePreferenceReady] = useState(false);
     const modeChosenByUser = useRef(false);
-    const [isLightningMode, setIsLightningMode] = useState(false);
+    const [lightningSelected, setIsLightningMode] = useState(false);
+    const watchOnly = activeWallet?.type === 'watch-only';
+    const isLightningMode = lightningSelected && !watchOnly;
     const [isManualRefreshing, setIsManualRefreshing] = useState(false);
     const [isSheetMounted, setIsSheetMounted] = useState(false);
     const refreshDrag = useRef({ armed: false, dragging: false, distance: 0, releasedAt: 0 });
 
     const isFocused = useIsFocused();
+    const hideBalance = balanceHidden || !isFocused || isWalletSwitching;
     const reveal = useContext(RevealContext);
     const { walletId: backupReminderWalletId, ready: backupReminderReady } = useWalletBackupReminder(activeWallet?.type === 'standard' ? activeWallet.id : null, NETWORK_NAME, isFocused);
     const focusedRef = useRef(isFocused);
@@ -156,6 +152,7 @@ const WalletScreen = () => {
         data: onchainTransactions,
         isLoading: loadingTxs,
         isError: transactionsUnavailable,
+        fetchStatus: historyFetchStatus,
         refetch: refetchTxs,
     } = useWalletTransactions(
         activeWallet?.id,
@@ -169,6 +166,25 @@ const WalletScreen = () => {
     // background synchronization, while keeping the cached balance visible.
     const isLightningLoading = !!activeWallet && activeWallet.type !== 'watch-only' &&
         ((!isLightningInitialized && !lightningInitError) || lightningSyncing);
+    const lightningUnavailable = !!(lightningInitError || lightningSyncError);
+    const offline = isLightningMode
+        ? /\boffline\b/i.test(lightningInitError || lightningSyncError || '')
+        : balanceFetchStatus === 'paused' || historyFetchStatus === 'paused';
+    const syncLabel = useSyncLabel(
+        isManualRefreshing || (isLightningMode ? isLightningLoading : balanceFetchStatus === 'fetching' || historyFetchStatus === 'fetching'),
+        offline, isLightningMode ? lightningUnavailable : balanceSyncFailed || transactionsUnavailable,
+        isLightningMode ? lightningLastSyncedAt : balanceUpdatedAt,
+    );
+    const waitingForBalance = isLightningMode
+        ? !isLightningInitialized && !lightningLastSyncedAt && !lightningBalance
+        : !activeWallet?.derivedAddressInfoCache.length && (offline || balanceSyncFailed);
+    const balanceOpacity = useBalanceOpacity(
+        `${activeWallet?.id}:${isLightningMode}`,
+        hideBalance || waitingForBalance ? null : displayBalance,
+    );
+    const walletName = activeWallet?.name || 'Wallet';
+    const availableWidth = screenWidth - insets.left - insets.right;
+    const selectorWidth = Math.max(92, Math.min(availableWidth - (watchOnly ? 48 : 200), 232, Math.max(128, walletName.length * 10 + 48)));
     const isToggleDisabled = isWalletSwitching || activeWallet?.type === 'watch-only';
 
     // Explicitly stops and resets the native-driven sonar ring animations.
@@ -444,8 +460,9 @@ const WalletScreen = () => {
         let current = true;
         const loadPreference = async () => {
             const savedPref = await AsyncStorage.getItem(HIDE_WALLET_BALANCE_KEY);
-            if (current) setHideBalance(savedPref === 'true');
+            if (current) setHideBalance(savedPref !== null && savedPref !== 'false');
         };
+        if (!isFocused) setHideBalance(true);
         if (isFocused) {
             void loadPreference().catch(() => {}).finally(() => { if (current) setBalancePreferenceReady(true); });
         }
@@ -483,10 +500,10 @@ const WalletScreen = () => {
 
 
     useEffect(() => {
-        if (activeWallet?.type === 'watch-only' && isLightningMode) {
+        if (watchOnly && lightningSelected) {
             setIsLightningMode(false);
         }
-    }, [activeWallet?.type, isLightningMode]);
+    }, [watchOnly, lightningSelected]);
 
     const revealReady = isFocused && !!activeWallet && !walletLoading && !loadingTxs &&
         backupReminderReady && balancePreferenceReady && modePreferenceReady;
@@ -543,68 +560,15 @@ const WalletScreen = () => {
         setIsLightningMode(currentMode => !currentMode);
     };
 
-    const renderTransactionItem = useCallback(({ item }: { item: any }) => {
-        const isLightning = 'paymentHash' in item;
+    const renderTransactionItem = useCallback(({ item }: { item: LightningTransaction | Transaction }) => (
+        <TransactionRow transaction={item} addresses={walletAddressesSet} hidden={hideBalance}
+            onPress={() => navigation.navigate('TransactionDetails', { transaction: item })} />
+    ), [walletAddressesSet, hideBalance, navigation]);
 
-        if (isLightning) {
-            const lnTx = item as LightningTransaction;
-            const isSend = lnTx.type === 'send';
-            const txDate = new Date(lnTx.paymentTime * 1000).toLocaleString();
-            const amountSats = Math.floor(lnTx.amountMsat / 1000);
-
-            return (
-                <TouchableOpacity style={styles.txRow} onPress={() => navigation.navigate('TransactionDetails', { transaction: lnTx })}>
-                    <Feather name={isSend ? "arrow-up" : "arrow-down"} size={24} color={theme.colors.primary} style={styles.txIcon} />
-                    <View style={styles.txDetails}>
-                        <Text style={styles.txType}>{isSend ? "Send" : "Receive"}</Text>
-                        <Text style={styles.txAddress} numberOfLines={1} ellipsizeMode="middle">{lnTx.description || 'Lightning payment'}</Text>
-                        <Text style={styles.txDate}>{txDate}</Text>
-                    </View>
-                    <View style={styles.txAmountContainer}>
-                        <Text style={styles.txAmount}>
-                            {hideBalance ? '*******' : (
-                                <>{isSend ? '-' : '+'} {formatBalance(amountSats)} <Text style={styles.orangeSymbol}>₿</Text></>
-                            )}
-                        </Text>
-                        <Text style={styles.txStatus}>
-                            {lnTx.status === 'complete' ? 'Completed' : lnTx.status === 'failed' ? 'Failed' : 'Pending'}
-                        </Text>
-                    </View>
-                </TouchableOpacity>
-            );
-        }
-
-        const ocTx = item as Transaction;
-        const isSend = ocTx.type === 'send';
-        const otherAddress = transactionCounterparty(ocTx, walletAddressesSet);
-        const txDate = ocTx.status.block_time ? new Date(ocTx.status.block_time * 1000).toLocaleString() : 'Pending confirmation';
-
-        return (
-            <TouchableOpacity style={styles.txRow} onPress={() => navigation.navigate('TransactionDetails', { transaction: ocTx })}>
-                <Feather name={isSend ? "arrow-up" : "arrow-down"} size={24} color={theme.colors.primary} style={styles.txIcon} />
-                <View style={styles.txDetails}>
-                    <Text style={styles.txType}>{isSend ? "Send" : "Receive"}</Text>
-                    <Text style={styles.txAddress}>
-                        {isSend ? "To" : "From"} {formatBitcoinAddressShort(otherAddress || 'Unknown')}
-                    </Text>
-                    <Text style={styles.txDate}>{txDate}</Text>
-                </View>
-                <View style={styles.txAmountContainer}>
-                    <Text style={styles.txAmount}>
-                        {hideBalance ? '*******' : (
-                            <>{isSend ? '-' : '+'} {formatBalance(ocTx.amount)} <Text style={styles.orangeSymbol}>₿</Text></>
-                        )}
-                    </Text>
-                    <Text style={styles.txStatus}>{ocTx.status.confirmed ? 'Confirmed' : 'Pending'}</Text>
-                </View>
-            </TouchableOpacity>
-        );
-    }, [walletAddressesSet, hideBalance, theme, navigation, styles]);
-
-    const displayTransactions = isLightningMode
-        ? [...lightningTransactions].sort((a, b) => b.paymentTime - a.paymentTime)
-        : (onchainTransactions || []);
-    const recentTransactions = displayTransactions.slice(0, 3);
+    const recentTransactions = useMemo(() => isLightningMode
+        ? [...lightningTransactions].sort((a, b) => b.paymentTime - a.paymentTime).slice(0, 3)
+        : (onchainTransactions ?? []).slice(0, 3),
+        [isLightningMode, lightningTransactions, onchainTransactions]);
 
     const modeGlassScale = useRef(new Animated.Value(1)).current;
     const nameGlassScale = useRef(new Animated.Value(1)).current;
@@ -642,11 +606,11 @@ const WalletScreen = () => {
         <TouchableOpacity
             testID="open-terminal"
             accessibilityLabel="Open terminal"
-            accessibilityState={{ disabled: terminalChanging, busy: terminalChanging }}
+            accessibilityState={{ disabled: terminalChanging || isWalletSwitching, busy: terminalChanging }}
             activeOpacity={1}
             style={[styles.toggleTouchable, styles.terminalTouchable]}
             onPress={openTerminal}
-            disabled={terminalChanging}
+            disabled={terminalChanging || isWalletSwitching}
         >
             <GlassView style={{ overflow: 'visible' }} width={36} height={36} shape="circle" interactive={true}>
                 {terminalChanging ? <ActivityIndicator testID="terminal-entry-spinner" size={18} color={theme.colors.bitcoin} /> : <Text style={styles.terminalMarkText}>T</Text>}
@@ -654,7 +618,7 @@ const WalletScreen = () => {
         </TouchableOpacity>
     ) : <View style={styles.toggleTouchable} pointerEvents="none" />;
 
-    if (walletLoading) {
+    if (walletLoading || (isWalletSwitching && !activeWallet)) {
         return <View style={{ flex: 1 }}><View style={styles.centeredContainer}><ActivityIndicator size="large" color={theme.colors.bitcoin} /></View>{appNotice.pill}</View>;
     }
 
@@ -740,7 +704,7 @@ const WalletScreen = () => {
                                 <Feather name="chevron-right" size={14} color={theme.colors.bitcoin} />
                             </TouchableOpacity>}
                             <View style={styles.headerRow}>
-                                <TouchableOpacity
+                                {!watchOnly && <TouchableOpacity
                                     activeOpacity={1}
                                     style={styles.toggleTouchable}
                                     accessibilityRole="button"
@@ -750,29 +714,34 @@ const WalletScreen = () => {
                                     onPress={toggleMode}
                                     disabled={isToggleDisabled}
                                 >
-                                    {activeWallet?.type !== 'watch-only' && toggleIconElement}
-                                </TouchableOpacity>
+                                    {toggleIconElement}
+                                </TouchableOpacity>}
 
                                 <TouchableOpacity activeOpacity={1}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`Switch wallet, ${walletName}`}
+                                    disabled={isWalletSwitching}
+                                    hitSlop={{ top: 4, bottom: 4 }}
                                     onPressIn={() => animateGlass(nameGlassScale, true)}
                                     onPressOut={() => animateGlass(nameGlassScale, false)}
                                     onPress={() => navigation.navigate('WalletSwitcher')}>
                                     <Animated.View style={{ transform: [{ scale: nameGlassScale }] }}>
-                                        <GlassView style={{ overflow: 'visible' }} width={128} height={36} shape="capsule" interactive={true}>
-                                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12 }}>
+                                        <GlassView style={{ overflow: 'visible' }} width={selectorWidth} height={36} shape="capsule" interactive={true}>
+                                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%', paddingHorizontal: 12 }}>
                                                 <Text
-                                                    style={[styles.walletName]}
+                                                    style={styles.walletName}
                                                     numberOfLines={1}
                                                     ellipsizeMode="middle"
                                                 >
-                                                    {activeWallet?.name || 'Wallet'}
+                                                    {walletName}
                                                 </Text>
+                                                <Feather name="chevron-down" size={14} color={theme.colors.muted} />
                                             </View>
                                         </GlassView>
                                     </Animated.View>
                                 </TouchableOpacity>
 
-                                {terminalEntryElement}
+                                {!watchOnly && terminalEntryElement}
                             </View>
                         </View>
                         <View style={styles.balanceRow}>
@@ -780,34 +749,44 @@ const WalletScreen = () => {
 
                             <TouchableOpacity
                                 style={styles.balanceContainer}
+                                disabled={isWalletSwitching || waitingForBalance}
+                                accessibilityRole="button"
+                                accessibilityHint={isLightningMode ? 'Opens Lightning balance options' : 'Opens balance details'}
                                 onPress={() =>
                                     isLightningMode
                                         ? openLiquiditySheet()
                                         : navigation.navigate('BalanceDetail', { utxos: [] })
                                 }
                             >
-                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                                <Animated.View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, opacity: balanceOpacity }}>
                                     <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.55} style={styles.balanceText}>
-                                        {hideBalance ? '*******' : (
+                                        {hideBalance ? '*******' : waitingForBalance ? '—' : (
                                             isLightningMode ? (
                                                 <>{new Intl.NumberFormat('en-US').format(displayBalance)} sats</>
                                             ) : (
-                                                <>{formatBalance(displayBalance)} <Text style={styles.orangeSymbol}>₿</Text></>
+                                                <>{formatWalletBtc(displayBalance)} <Text style={styles.orangeSymbol}>₿</Text></>
                                             )
                                         )}
                                     </Text>
 
                                     <Feather name="chevron-down" size={20} color={theme.colors.primary} />
-                                </View>
+                                </Animated.View>
                             </TouchableOpacity>
 
                             <View style={styles.balanceSideSpacerRight} />
                         </View>
 
+                        <View style={styles.statusLine}>
+                            {(watchOnly || syncLabel) && <Text style={styles.caption}>
+                                {[watchOnly && 'Watch-only', syncLabel].filter(Boolean).join(' · ')}
+                            </Text>}
+                        </View>
                         <View style={styles.actionsWrapper}>
                             <View style={styles.actionsContainer}>
                                 <TouchableOpacity
                                     style={styles.iconActionButton}
+                                    accessibilityRole="button"
+                                    disabled={isWalletSwitching}
                                     onPress={() => navigation.navigate('Receive', { mode: isLightningMode ? 'lightning' : 'onchain' } as any)}
                                 >
                                     <View style={styles.iconCircle}>
@@ -818,13 +797,16 @@ const WalletScreen = () => {
 
                                 <TouchableOpacity
                                     style={styles.iconActionButton}
+                                    accessibilityRole="button"
+                                    accessibilityLabel="Send"
+                                    accessibilityHint={isLightningMode ? 'Hold to pay with NFC' : undefined}
                                     activeOpacity={isLightningMode ? 1 : 0.2}
                                     onPress={() => navigation.navigate('Send', { mode: isLightningMode ? 'lightning' : 'onchain' } as any)}
                                     onLongPress={isLightningMode ? handleNfcPay : undefined}
                                     onPressIn={handleSendPressIn}
                                     onPressOut={handleSendPressOut}
                                     delayLongPress={NFC_HOLD_DURATION}
-                                    disabled={isScanningNfc}
+                                    disabled={isScanningNfc || isWalletSwitching}
                                 >
                                     <View style={styles.nfcRingWrapper}>
                                         {isLightningMode && (
@@ -877,17 +859,18 @@ const WalletScreen = () => {
                                     <Text style={styles.iconActionText}>Send</Text>
                                 </TouchableOpacity>
                             </View>
+                            {isLightningMode && <Text style={styles.caption}>{isScanningNfc ? 'Hold near the NFC tag' : 'Hold Send to pay with NFC'}</Text>}
                         </View>
                     </View>
                 }
                 ListEmptyComponent={
                     (isLightningMode ? isLightningLoading : loadingTxs) ?
                         <ActivityIndicator style={styles.loadingIndicator} color={theme.colors.bitcoin} /> :
-                        <Text style={styles.noTxText}>{(isLightningMode ? lightningInitError : transactionsUnavailable) ? 'Transaction history unavailable' : 'No transactions yet'}</Text>
+                        <Text style={styles.noTxText}>{(isLightningMode ? lightningUnavailable : transactionsUnavailable || offline || balanceSyncFailed) ? 'Transaction history unavailable' : 'No transactions yet'}</Text>
                 }
                 ListFooterComponent={
                     <View>
-                    {displayTransactions.length > 0 ? (
+                    {recentTransactions.length > 0 ? (
                         <TouchableOpacity
                             style={styles.historyButton}
                             onPress={() => navigation.navigate('TransactionHistory', {
@@ -1056,6 +1039,7 @@ const getStyles = (theme: Theme, screenHeight: number) => StyleSheet.create({
         lineHeight: 22,
     },
     walletName: {
+        flexShrink: 1,
         fontSize: 16,
         color: theme.colors.muted,
     },
@@ -1063,8 +1047,8 @@ const getStyles = (theme: Theme, screenHeight: number) => StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         width: '100%',
-        marginBottom: 28,
-        height: 50,
+        minHeight: 50,
+        paddingHorizontal: 16,
     },
     balanceSideSpacer: {
         flex: 1,
@@ -1089,15 +1073,16 @@ const getStyles = (theme: Theme, screenHeight: number) => StyleSheet.create({
     orangeSymbol: {
         color: theme.colors.bitcoin
     },
+    statusLine: { minHeight: 30, paddingHorizontal: 20, paddingBottom: 8, justifyContent: 'center' },
+    caption: { color: theme.colors.muted, fontSize: 12, lineHeight: 17, textAlign: 'center' },
     actionsWrapper: {
         width: '100%',
         alignItems: 'center',
-        height: 120,
-        position: 'relative',
+        minHeight: 120,
+        gap: 8,
+        paddingBottom: 12,
     },
     actionsContainer: {
-        position: 'absolute',
-        top: 0,
         flexDirection: 'row',
         justifyContent: 'center',
         width: '100%',
@@ -1170,45 +1155,6 @@ const getStyles = (theme: Theme, screenHeight: number) => StyleSheet.create({
     loadingIndicator: {
         marginTop: 40,
         color: theme.colors.primary
-    },
-    txRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingVertical: 10,
-        paddingHorizontal: 20,
-        borderBottomWidth: 1,
-        borderColor: theme.colors.border
-    },
-    txIcon: {
-        marginRight: 16
-    },
-    txDetails: {
-        flex: 1,
-        gap: 4
-    },
-    txType: {
-        fontSize: 16,
-        color: theme.colors.primary
-    },
-    txAddress: {
-        fontSize: 14,
-        color: theme.colors.muted,
-        fontFamily: 'monospace'
-    },
-    txDate: {
-        fontSize: 14,
-        color: theme.colors.muted
-    },
-    txAmountContainer: {
-        alignItems: 'flex-end'
-    },
-    txAmount: {
-        fontSize: 16,
-        color: theme.colors.primary
-    },
-    txStatus: {
-        fontSize: 14,
-        color: theme.colors.muted
     },
     sheetOverlay: {
         flex: 1,
