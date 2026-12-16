@@ -12,7 +12,7 @@ let mockPromptActive = false;
 const mockRoutes: string[] = [];
 const mockContainers: { initialState?: unknown }[] = [];
 const mockNavigators: { initialRouteName?: string }[] = [];
-let mockLiquidityOptions: any;
+const mockSmallSheets = new Map<string, unknown>();
 jest.mock('../../screens/ManageLiquidityScreen', () => () => null);
 let mockAuthOptions: any;
 const mockNavRef = { getRootState: jest.fn(() => ({ routes: [{ name: 'MainTabs' }], index: 0 })), isReady: jest.fn(() => true), getCurrentRoute: jest.fn(() => ({ name: 'Terminal' })), navigate: jest.fn(), canGoBack: jest.fn(() => false), goBack: jest.fn() };
@@ -78,7 +78,7 @@ jest.mock('@react-navigation/native-stack', () => ({
       return React.createElement(React.Fragment, null, children);
     },
     Screen: ({ name, options }: { name: string; options: unknown }) => {
-      if (name === 'ManageLiquidity') mockLiquidityOptions = options;
+      if (['ManageLiquidity', 'AddWalletOptions', 'BackupDisclaimer'].includes(name)) mockSmallSheets.set(name, options);
       if (name === 'AuthCheck') mockAuthOptions = options;
       mockRoutes.push(name);
       return null;
@@ -147,7 +147,11 @@ it('preserves ordinary app authentication after an unauthenticated recovery retr
   await act(async () => { view.rerender(<AppNavigator />); });
   expect(mockNavigators.at(-1)?.initialRouteName).toBe('AuthCheck');
   expect(mockRoutes).toContain('AuthCheck');
-  expect(mockLiquidityOptions).toMatchObject({ sheetAllowedDetents: 'fitToContents' });
+  expect(mockSmallSheets.size).toBe(3);
+  for (const options of mockSmallSheets.values()) {
+    expect(options).toMatchObject({ sheetAllowedDetents: 'fitToContents' });
+    expect(options).not.toHaveProperty('sheetCornerRadius');
+  }
   expect(mockAuthOptions).toMatchObject({ gestureEnabled: false, presentation: 'fullScreenModal', headerShown: false });
 });
 
