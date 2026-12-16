@@ -1,3 +1,4 @@
+import { formatEntry, parseBolt11Amount, parsePaymentEntry, parseSats } from '../services/paymentEntry';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useEffect, useMemo } from 'react';
 import { View, StyleSheet, TouchableOpacity, Alert, ScrollView, TextInput, Keyboard } from 'react-native';
@@ -54,50 +55,6 @@ const selectUtxosForAmount = (utxos: UTXO[], targetAmount: number, feeRate: numb
         }
     }
     return null;
-};
-
-const parseBolt11Amount = (invoice: string): number | null => {
-    const cleanInvoice = invoice.replace(/^lightning:/i, '').trim().toLowerCase();
-
-    if (!cleanInvoice.startsWith('lnbc') && !cleanInvoice.startsWith('lntb') && !cleanInvoice.startsWith('lnbcrt')) {
-        return null;
-    }
-
-    const sepIndex = cleanInvoice.lastIndexOf('1');
-    if (sepIndex === -1) return null;
-
-    const hrp = cleanInvoice.substring(0, sepIndex);
-
-    const prefixMatch = hrp.match(/^(lnbcrt|lntb|lnbc)/);
-    if (!prefixMatch) return null;
-    const prefix = prefixMatch[0];
-
-    const amountStr = hrp.substring(prefix.length);
-    if (!amountStr) return null;
-
-    const multiplierMatch = amountStr.match(/([mupn])$/);
-    let multiplierStr = '';
-    let numberStr = amountStr;
-
-    if (multiplierMatch) {
-        multiplierStr = multiplierMatch[0];
-        numberStr = amountStr.substring(0, amountStr.length - 1);
-    }
-
-    const val = parseFloat(numberStr);
-    if (isNaN(val)) return null;
-
-    let multiplier = 1;
-    switch (multiplierStr) {
-        case 'm': multiplier = 0.001; break;
-        case 'u': multiplier = 0.000001; break;
-        case 'n': multiplier = 0.000000001; break;
-        case 'p': multiplier = 0.000000000001; break;
-        default: multiplier = 1;
-    }
-
-    const btcValue = val * multiplier;
-    return Math.round(btcValue * 100000000);
 };
 
 const SendScreen = () => {
@@ -157,7 +114,7 @@ const SendScreen = () => {
     const isNetworkRecipient = currentLightningInput.includes('@') || isLnurlInput;
     const isLnurlPending = isNetworkRecipient && resolvedLightningInput !== currentLightningInput;
     const currentLnurlData = isNetworkRecipient && !isLnurlPending ? lnurlData : null;
-    const canPayLightning = !!currentLightningInput && resolvedLightningInput === currentLightningInput && (!isNetworkRecipient || !!currentLnurlData);
+    const canPayLightning = !resolutionError && !!currentLightningInput && resolvedLightningInput === currentLightningInput && (!isNetworkRecipient || !!currentLnurlData);
 
     const paymentInFlight = React.useRef(false);
     const [loading, setLoading] = useState(false);
@@ -166,16 +123,48 @@ const SendScreen = () => {
     const { theme, isDark } = useTheme();
     const styles = useMemo(() => getStyles(theme, isDark), [theme, isDark]);
 
-    const handlePasteFromClipboard = async () => {
-        const text = await Clipboard.getStringAsync();
-        if (text) {
-            setRecipientAddress(text);
+    const entryRevision = React.useRef(0);
+    const walletId = activeWallet?.id;
+    const [entryError, setEntryError] = useState('');
+    useEffect(() => {
+        return () => { entryRevision.current++; };
+    }, [walletId, mode, isFocused]);
+
+    useEffect(() => {
+        if (isFocused && entryError) {
+            appNotice.show(entryError);
+            setEntryError('');
         }
+    }, [isFocused, entryError, appNotice.show]);
+
+    // An amount supplied by a URI belongs to that recipient only.
+    const requestAddress = React.useRef<string | null>(null);
+    const changeAddress = (address: string) => {
+        if (requestAddress.current && requestAddress.current !== address) {
+            requestAddress.current = null;
+            setAmount('');
+        }
+        setRecipientAddress(address);
+    };
+
+    const changeUnit = (next: Unit) => {
+        if (next === unit) return;
+        entryRevision.current++;
+        if (amount.trim()) {
+            const sats = parseSats(amount, unit);
+            if (sats === null) {
+                appNotice.show('Check the amount before changing units.');
+                return;
+            }
+            setAmount(formatEntry(sats, next));
+        }
+        setUnit(next);
     };
 
     useEffect(() => {
         if (route.params?.selectedAddress) {
-            setRecipientAddress(route.params.selectedAddress);
+            entryRevision.current++;
+            changeAddress(route.params.selectedAddress);
             navigation.setParams({ selectedAddress: undefined });
         }
     }, [route.params?.selectedAddress, navigation]);
@@ -186,6 +175,47 @@ const SendScreen = () => {
         setLightningInvoice(value);
     };
 
+    const fillRequest = (text: string) => {
+        entryRevision.current++;
+        try {
+            const request = parsePaymentEntry(text, mode);
+            if (mode === 'lightning') {
+                editInvoice(request.recipient);
+            } else {
+                if (/^bitcoin:/i.test(text.trim()) && !validateBitcoinAddress(request.recipient)) {
+                    throw new Error('Check the Bitcoin address and network.');
+                }
+                changeAddress(request.recipient);
+                if (request.sats !== undefined) {
+                    requestAddress.current = request.recipient;
+                    setAmount(formatEntry(request.sats, unit));
+                }
+            }
+        } catch (error) {
+            // Never leave an old destination payable after a rejected scan.
+            if (mode === 'lightning') editInvoice('');
+            else changeAddress('');
+            setEntryError(error instanceof Error ? error.message : 'Invalid payment request.');
+        }
+    };
+
+    const editRecipient = (text: string) => {
+        entryRevision.current++;
+        if (/^bitcoin:/i.test(text.trim())) fillRequest(text);
+        else if (mode === 'lightning') editInvoice(text);
+        else changeAddress(text);
+    };
+
+    const handlePasteFromClipboard = async () => {
+        const revision = ++entryRevision.current;
+        try {
+            const text = await Clipboard.getStringAsync();
+            if (entryRevision.current === revision && text?.trim()) fillRequest(text);
+        } catch {
+            if (entryRevision.current === revision) appNotice.show('Couldn’t read the clipboard. Try again.');
+        }
+    };
+
     const paymentRevision = React.useRef(0);
     useEffect(() => {
         return () => { paymentRevision.current++; };
@@ -193,6 +223,7 @@ const SendScreen = () => {
 
     useEffect(() => {
         if (route.params?.prefill && mode === 'lightning') {
+            entryRevision.current++;
             const invoice = route.params.prefill.replace(/^lightning:/i, '').trim();
             setLightningInvoice(invoice);
             setPendingAutoPay(route.params?.autoConfirm ? invoice : null);
@@ -233,7 +264,13 @@ const SendScreen = () => {
         }
 
         // Amountless BOLT11 invoices use the amount the sender enters below.
-        if (/^(?:lightning:)?(?:lnbcrt|lntb|lnbc)[0-9a-z]*1/i.test(input)) {
+        if (/^(?:lightning:)?(?:lnbcrt|lntb|lnbc)1/i.test(input) && !/^(?:lightning:)?(?:lnbcrt|lntb|lnbc)\d+[munp]?1/i.test(input)) {
+            setResolvedLightningInput(input);
+            return () => { active = false; controller.abort(); };
+        }
+
+        if (/^(?:lightning:)?(?:lnbcrt|lntb|lnbc)\d+[munp]?1/i.test(input)) {
+            setResolutionError('This invoice needs a positive whole number of sats.');
             setResolvedLightningInput(input);
             return () => { active = false; controller.abort(); };
         }
@@ -400,8 +437,8 @@ const SendScreen = () => {
     const handleTransaction = async (finalFeeRate: number, utxosToUse: UTXO[]) => {
         setLoading(true);
         try {
-            const cleanAmount = amount.replace(',', '.');
-            const amountSatoshis = unit === 'BTC' ? Math.round(parseFloat(cleanAmount) * 100000000) : parseInt(cleanAmount, 10);
+            const amountSatoshis = parseSats(amount, unit);
+            if (!amountSatoshis) throw new Error('Invalid transaction amount.');
 
             const { txHex, usedChangeIndex } = await createAndSignTransaction(recipientAddress.trim(), amountSatoshis, utxosToUse, finalFeeRate);
             if (!txHex) throw new Error("Failed to sign the transaction.");
@@ -445,7 +482,8 @@ const SendScreen = () => {
     };
 
     const handleConfirmPress = async () => {
-    appNotice.dismiss();
+        entryRevision.current++;
+        appNotice.dismiss();
         if (coinsUnavailable || !coins) {
             appNotice.show('Waiting for spendable coins. Check your connection and try again.');
             void refetchUtxos();
@@ -456,13 +494,11 @@ const SendScreen = () => {
             Alert.alert('Invalid address', 'Please enter a valid bitcoin address.');
             return;
         }
-        const cleanAmount = amount.replace(',', '.');
-        const amountNum = parseFloat(cleanAmount);
-        if (isNaN(amountNum) || amountNum <= 0) {
+        const amountSatoshis = parseSats(amount, unit);
+        if (!amountSatoshis) {
             Alert.alert('Invalid amount', 'Please enter a valid amount.');
             return;
         }
-        const amountSatoshis = unit === 'BTC' ? Math.round(amountNum * 100000000) : parseInt(cleanAmount, 10);
 
         if (amountSatoshis < DUST_THRESHOLD) {
             Alert.alert('Amount too low', `The amount is too small. Please enter an amount greater than ${DUST_THRESHOLD} sats.`);
@@ -546,7 +582,7 @@ const SendScreen = () => {
                 if (isWatchOnly) {
                     (navigation as any).navigate('ExportPSBT', {
                         recipientAddress: trimmedRecipient,
-                        amount,
+                        amount: formatEntry(amountSatoshis, unit),
                         unit,
                         feeRate: rate,
                         fee,
@@ -560,7 +596,7 @@ const SendScreen = () => {
                     };
                     navigation.navigate('TransactionConfirm', {
                         recipientAddress: trimmedRecipient,
-                        amount,
+                        amount: formatEntry(amountSatoshis, unit),
                         unit,
                         onConfirm: (finalFeeRate) => handleTransaction(finalFeeRate ?? rate, utxosForTx),
                         loading: false,
@@ -617,6 +653,7 @@ const SendScreen = () => {
             return;
         }
 
+        entryRevision.current++;
         const revision = paymentRevision.current;
         paymentInFlight.current = true;
         setLoading(true);
@@ -641,8 +678,8 @@ const SendScreen = () => {
     const handleOpenCoinControl = () => {
         Keyboard.dismiss();
         setTimeout(() => {
-            const cleanAmount = amount.replace(',', '.');
-            const amountSatoshis = unit === 'BTC' ? Math.round(parseFloat(cleanAmount) * 100000000) : parseInt(cleanAmount, 10);
+            const amountSatoshis = parseSats(amount, unit);
+            if (!amountSatoshis) return;
             navigation.navigate('CoinControl', {
                 targetAmount: amountSatoshis,
                 onSelect: (utxos: UTXO[]) => {
@@ -652,16 +689,17 @@ const SendScreen = () => {
         }, 200);
     };
 
+    const scanRevision = React.useRef(0);
+    useEffect(() => () => { scanRevision.current++; }, [walletId, mode]);
     const handleScanPress = () => {
+        entryRevision.current++;
+        const revision = ++scanRevision.current;
         navigation.navigate('QRScanner', {
-            onScanSuccess: (scannedData) => {
-                if (mode === 'lightning') {
-                    const invoice = scannedData.replace(/^(lightning:)/i, '');
-                    editInvoice(invoice);
-                } else {
-                    const address = scannedData.replace(/^(bitcoin:)/i, '');
-                    setRecipientAddress(address);
-                }
+            preserveScheme: true,
+            onScanSuccess: data => {
+                if (revision !== scanRevision.current) return;
+                scanRevision.current++;
+                fillRequest(data);
             },
         });
     };
@@ -672,9 +710,7 @@ const SendScreen = () => {
     };
 
     const isCoinControlActive = selectedUtxos && selectedUtxos.length > 0;
-    const clean_amount_check = amount.replace(',', '.');
-    const validPrecision = unit === 'BTC' ? /^(?:\d+(?:\.\d{0,8})?|\.\d{1,8})$/ : /^\d+$/;
-    const is_amount_entered = validPrecision.test(clean_amount_check) && Number(clean_amount_check) > 0;
+    const is_amount_entered = !!parseSats(amount, unit);
     const is_address_entered = recipientAddress.trim().length > 0;
     const is_fee_valid = !isWatchOnly || (selectedFee !== 'custom' || (/^\d+$/.test(customRate) && Number.isSafeInteger(Number(customRate)) && Number(customRate) > 0));
     const is_onchain_form_valid = is_amount_entered && is_address_entered && is_fee_valid;
@@ -717,7 +753,7 @@ const SendScreen = () => {
                                 placeholder="Enter a bitcoin address"
                                 placeholderTextColor={theme.colors.muted}
                                 value={recipientAddress}
-                                onChangeText={setRecipientAddress}
+                                onChangeText={editRecipient}
                                 onFocus={() => {
                                     setIsRecipientAddressFocused(true);
                                     handleInputFocus();
@@ -746,15 +782,16 @@ const SendScreen = () => {
                     <StyledInput
                         placeholder="0.00"
                         value={amount}
-                        onChangeText={setAmount}
-                        keyboardType="numeric"
+                        editable={!loading}
+                        onChangeText={value => { entryRevision.current++; requestAddress.current = null; setAmount(value); }}
+                        keyboardType={unit === 'BTC' ? 'decimal-pad' : 'number-pad'}
                         onFocus={handleInputFocus}
                         rightElement={
                             <View style={styles.unitSelector}>
-                                <TouchableOpacity onPress={() => setUnit('BTC')} style={[styles.unitButton, unit === 'BTC' && styles.unitButtonActive]}>
+                                <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: unit === 'BTC' }} onPress={() => changeUnit('BTC')} style={[styles.unitButton, unit === 'BTC' && styles.unitButtonActive]}>
                                     <Text style={[styles.unitText, unit === 'BTC' && styles.unitTextActive]}>BTC</Text>
                                 </TouchableOpacity>
-                                <TouchableOpacity onPress={() => setUnit('sats')} style={[styles.unitButton, unit === 'sats' && styles.unitButtonActive]}>
+                                <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: unit === 'sats' }} onPress={() => changeUnit('sats')} style={[styles.unitButton, unit === 'sats' && styles.unitButtonActive]}>
                                     <Text style={[styles.unitText, unit === 'sats' && styles.unitTextActive]}>sats</Text>
                                 </TouchableOpacity>
                             </View>
@@ -852,17 +889,14 @@ const SendScreen = () => {
                             placeholder="BOLT11 / LNURL / Lightning address"
                             value={lightningInvoice}
                             editable={!loading}
-                            onChangeText={editInvoice}
+                            onChangeText={editRecipient}
                             autoCapitalize="none"
                             onFocus={handleInputFocus}
                             spellCheck={false}
                             autoCorrect={false}
                             rightElement={
                                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                    <TouchableOpacity onPress={async () => {
-                                        const text = await Clipboard.getStringAsync();
-                                        if (text) editInvoice(text);
-                                    }} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Paste invoice">
+                                    <TouchableOpacity onPress={handlePasteFromClipboard} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Paste invoice">
                                         <Feather name="clipboard" size={20} color={theme.colors.primary} />
                                     </TouchableOpacity>
                                     <TouchableOpacity onPress={handleScanPress} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Scan QR code">
@@ -876,9 +910,9 @@ const SendScreen = () => {
                     {!!resolutionError && resolvedLightningInput === currentLightningInput && (
                         <View accessibilityRole="alert" style={{ marginBottom: 12 }}>
                             <Text style={{ color: theme.colors.error }}>{resolutionError}</Text>
-                            <TouchableOpacity onPress={() => setResolutionRetry(value => value + 1)} accessibilityRole="button" accessibilityLabel="Retry recipient resolution" style={{ minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' }}>
+                            {isNetworkRecipient && <TouchableOpacity onPress={() => setResolutionRetry(value => value + 1)} accessibilityRole="button" accessibilityLabel="Retry recipient resolution" style={{ minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' }}>
                                 <Text style={{ color: theme.colors.primary }}>Retry</Text>
-                            </TouchableOpacity>
+                            </TouchableOpacity>}
                         </View>
                     )}
 
@@ -886,7 +920,7 @@ const SendScreen = () => {
                     <StyledInput
                         placeholder="0"
                         value={lnAmount}
-                        onChangeText={setLnAmount}
+                        onChangeText={value => { entryRevision.current++; setLnAmount(value); }}
                         keyboardType="numeric"
                         onFocus={handleInputFocus}
                         editable={!loading && !(hasFixedAmount && resolvedLightningInput === currentLightningInput)}

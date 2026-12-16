@@ -1,3 +1,4 @@
+import { parseSats } from './paymentEntry';
 import { Transaction } from '../types';
 import { NETWORK, CUSTOM_NODE_URL_KEY, NETWORK_NAME, IS_TESTNET, DERIVATION_PARENT_PATH } from '../constants/network';
 import { address as btcAddress, networks, Transaction as BitcoinTransaction, Psbt, payments } from 'bitcoinjs-lib';
@@ -816,7 +817,7 @@ export const buildPSBT = (
     if (unit === 'BTC' ? !/^\d+(?:\.\d{1,8})?$/.test(cleanAmount) : !/^\d+$/.test(cleanAmount)) {
         throw new Error('Invalid transaction amount.');
     }
-    const amountSatoshis = unit === 'BTC' ? Math.round(Number(cleanAmount) * 100000000) : Number(cleanAmount);
+    const amountSatoshis = parseSats(cleanAmount, unit) ?? 0;
     if (!Number.isSafeInteger(amountSatoshis) || amountSatoshis < DUST_THRESHOLD) {
         throw new Error('Recipient amount is below the spendable minimum.');
     }

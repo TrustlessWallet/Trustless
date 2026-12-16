@@ -102,11 +102,11 @@ jest.mock('../../components/StyledInput', () => {
     const { TextInput } = require('react-native');
     return {
         StyledInput: (props: any) => (
-            <TextInput
+            <><TextInput
                 {...props}
                 testID="styled-input"
                 editable={props.editable !== false && !props.style?.opacity}
-            />
+            />{props.rightElement}</>
         )
     };
 });
@@ -124,7 +124,7 @@ jest.mock('../../components/AddressText', () => {
 
 // --- Tests ---
 
-describe('SendScreen - Lightning Auto-Pay Logic', () => {
+describe('SendScreen', () => {
     const mockNavigate = jest.fn();
     const mockReplace = jest.fn();
     const mockPayLightningInvoice = jest.fn();
@@ -392,5 +392,44 @@ describe('SendScreen - Lightning Auto-Pay Logic', () => {
         expect(Alert.alert).toHaveBeenCalledTimes(3);
         expect(fetchLnurlInvoice).not.toHaveBeenCalled();
         expect(mockPayLightningInvoice).not.toHaveBeenCalled();
+    });
+
+    it('converts the amount and preserves the exact value when switching back', async () => {
+        (useRoute as jest.Mock).mockReturnValue({ params: { mode: 'onchain' } });
+        const screen = renderSendScreen();
+        const field = await screen.findByPlaceholderText('0.00');
+        fireEvent.changeText(field, '0,0005');
+        fireEvent.press(screen.getByText('sats'));
+        expect(field.props.value).toBe('50000');
+        fireEvent.press(screen.getByText('BTC'));
+        expect(field.props.value).toBe('0.0005');
+    });
+
+    it('fills a scanned request in sats and clears its amount when replacing the recipient', async () => {
+        (useRoute as jest.Mock).mockReturnValue({ params: { mode: 'onchain' } });
+        require('../../services/bitcoin').validateBitcoinAddress.mockReturnValueOnce(true);
+        const screen = renderSendScreen();
+        fireEvent.press(await screen.findByText('sats'));
+        fireEvent.press(screen.getByLabelText('Scan QR code'));
+        const scan = mockNavigate.mock.calls[0][1];
+        expect(scan.preserveScheme).toBe(true);
+        act(() => scan.onScanSuccess('bitcoin:address?amount=0.0005&label=Shop'));
+        const field = screen.getByPlaceholderText('Enter a bitcoin address');
+        expect(field.props.value).toBe('address');
+        expect(screen.getByPlaceholderText('0.00').props.value).toBe('50000');
+        fireEvent.changeText(field, 'another address');
+        expect(screen.getByPlaceholderText('0.00').props.value).toBe('');
+    });
+
+    it.each(['onchain', 'lightning'])('drops a late clipboard result in %s mode', async mode => {
+        (useRoute as jest.Mock).mockReturnValue({ params: { mode } });
+        let finish!: (text: string) => void;
+        require('expo-clipboard').getStringAsync.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+        const screen = renderSendScreen();
+        fireEvent.press(await screen.findByLabelText(mode === 'lightning' ? 'Paste invoice' : 'Paste address'));
+        const field = screen.getByPlaceholderText(mode === 'lightning' ? 'BOLT11 / LNURL / Lightning address' : 'Enter a bitcoin address');
+        fireEvent.changeText(field, 'new');
+        await act(async () => finish('old'));
+        expect(field.props.value).toBe('new');
     });
 });

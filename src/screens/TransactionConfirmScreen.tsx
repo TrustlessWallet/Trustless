@@ -1,3 +1,4 @@
+import { parseSats } from '../services/paymentEntry';
 import { calculateTransactionMetrics } from '../services/bitcoin';
 import React, { useState, useEffect, useMemo } from 'react';
 import { View, StyleSheet, TouchableOpacity, TextInput, ScrollView, Alert } from 'react-native';
@@ -43,8 +44,7 @@ const TransactionConfirmScreen = () => {
     const safeSelectedRate = selectedRate ?? safeFeeOptions.normal;
     const safeOnSelectFeeOption = onSelectFeeOption ?? (() => { });
 
-    const cleanAmount = amount.replace(',', '.');
-    const amountInSatoshis = unit === 'BTC' ? Math.round(parseFloat(cleanAmount) * 100000000) : parseInt(cleanAmount, 10);
+    const amountInSatoshis = parseSats(amount, unit) ?? 0;
     const totalInput = useMemo(() => utxos.reduce((acc, u) => acc + u.value, 0), [utxos]);
 
     const canEditFees = !!feeOptions && !route.params.isImported;
@@ -74,7 +74,7 @@ const TransactionConfirmScreen = () => {
 
     const invalidRate = selectedKey === 'custom' &&
         (!/^\d+$/.test(customRate) || !Number.isSafeInteger(Number(customRate)) || Number(customRate) < 1);
-    const disabled = loading || isSubmitting || invalidRate || estimatedChange < 0;
+    const disabled = !amountInSatoshis || loading || isSubmitting || invalidRate || estimatedChange < 0;
 
     useEffect(() => {
         const is_high_fee = feePercentage > 10 && amountInSatoshis > 0;

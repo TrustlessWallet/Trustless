@@ -176,7 +176,7 @@ export type RootStackParamList = {
   BalanceDetail: { utxos: UTXO[] };
   AddressDetails: { address: string }
   ShowPublicKey: { wallet_id: string };
-  QRScanner: { onScanSuccess: (data: string) => void };
+  QRScanner: { preserveScheme?: boolean; onScanSuccess: (data: string) => void };
   TransactionDetails: { transaction?: Transaction | LightningTransaction; txId?: string };
   OnboardingWelcome: undefined;
   OnboardingWallet: undefined;

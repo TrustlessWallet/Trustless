@@ -1,3 +1,4 @@
+import { parsePaymentEntry } from './paymentEntry';
 import { AppState } from 'react-native';
 import NfcManager, { NfcTech, Ndef } from 'react-native-nfc-manager';
 
@@ -121,23 +122,11 @@ export const scanLightningInvoice = async (): Promise<string> => {
 
     let cleanInvoice = payloadStr.trim();
 
-    // Check if it's wrapped in a BIP21 URI with a lightning parameter
-    const lightningParamMatch = cleanInvoice.match(/[?&]lightning=([^&]+)/i);
-    if (lightningParamMatch && lightningParamMatch[1]) {
-      cleanInvoice = decodeURIComponent(lightningParamMatch[1]);
-    } else {
-      // Scan using a regex for BOLT11/BOLT12 signatures or LNURL formats
-      const boltMatch = cleanInvoice.match(/(ln(bc|tb|rt)[0-9a-z]+|lnurl1[0-9a-z]+)/i);
-      if (boltMatch) {
-        cleanInvoice = boltMatch[0];
-      } else {
-        // Fallback cleanup if neither matched (Safe for Lightning Addresses)
-        cleanInvoice = cleanInvoice
-          .replace(/^bitcoin:\??/i, '')
-          .replace(/^lightning:/i, '')
-          .trim();
-      }
+    if (/^bitcoin:/i.test(cleanInvoice)) {
+      return parsePaymentEntry(cleanInvoice, 'lightning').recipient;
     }
+    const boltMatch = cleanInvoice.match(/(ln(bc|tb|rt)[0-9a-z]+|lnurl1[0-9a-z]+)/i);
+    cleanInvoice = boltMatch?.[0] ?? cleanInvoice.replace(/^lightning:/i, '').trim();
 
     if (cleanInvoice) {
       return cleanInvoice;
