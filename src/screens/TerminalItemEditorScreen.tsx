@@ -1,6 +1,8 @@
+import { ActionButton } from '../components/ActionButton';
+import { FieldError } from '../components/FieldError';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -87,8 +89,8 @@ export default function TerminalItemEditorScreen({ walletId, network, preferredU
       <Text style={[styles.fieldLabel, { color: theme.colors.primary }]}>Price</Text>
       <StyledInput accessibilityLabel="Item price" value={price} editable={!busy} onChangeText={value => { if (!busyRef.current) { setPrice(value); setError(''); } }} keyboardType="decimal-pad" onFocus={handleInputFocus} />
       <View style={styles.units}>{units.map(choice => <TouchableOpacity key={choice} accessibilityRole="button" accessibilityLabel={`Price in ${choice}`} accessibilityState={{ selected: unit === choice, disabled: busy }} disabled={busy} onPress={() => { if (!busyRef.current && choice !== unit) { setUnit(choice); setPrice(''); setError(''); } }} style={[styles.unit, { borderColor: unit === choice ? theme.colors.bitcoin : theme.colors.border }]}><Text style={{ color: theme.colors.primary }}>{choice}</Text></TouchableOpacity>)}</View>
-      {error ? <Text accessibilityRole="alert" style={[styles.message, { color: theme.colors.error }]}>{error}</Text> : null}
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Save item" disabled={busy} onPress={() => { void save(); }} style={[styles.save, { backgroundColor: theme.colors.primary }]}>{busy ? <ActivityIndicator size="small" color={theme.colors.bitcoin} /> : <Text style={{ color: theme.colors.inversePrimary, fontFamily: 'SpaceMono-Bold' }}>Save item</Text>}</TouchableOpacity>
+      {error ? <FieldError message={error} /> : null}
+      <ActionButton label="Save item" busy={busy} onPress={save} style={{ marginTop: 24 }} />
     </ScrollView> : <Text style={[styles.message, { color: theme.colors.muted, marginTop: insets.top + 110, marginHorizontal: 24 }]}>Owner access is required to edit items.</Text>}
   </View>{proGate.proSheet}</>{appNotice.pill}</View>;
 }
@@ -100,5 +102,4 @@ const styles = StyleSheet.create({
   units: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 16 },
   unit: { minHeight: 36, minWidth: 55, paddingHorizontal: 8, borderWidth: 1, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   message: { fontSize: 12, marginTop: 12 },
-  save: { minHeight: 50, borderRadius: 8, alignItems: 'center', justifyContent: 'center', marginTop: 24 },
 });

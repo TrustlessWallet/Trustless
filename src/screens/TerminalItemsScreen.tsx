@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/ActionButton';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, StyleSheet, TouchableOpacity, View } from 'react-native';
@@ -90,9 +91,8 @@ export default function TerminalItemsScreen({ walletId, network, onClose, onEdit
     />
     <View style={[styles.footer, { paddingBottom: insets.bottom + 24, backgroundColor: theme.colors.background, borderTopColor: theme.colors.border }]}>
       {needsPro ? <Text allowFontScaling maxFontSizeMultiplier={2} style={[styles.limitHint, { color: theme.colors.muted }]}>5 items included. Go unlimited with Pro.</Text> : null}
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel={needsPro ? 'Upgrade to Terminal Pro' : 'Add item'} disabled={busy || !catalogReady} onPress={add} style={[styles.add, { backgroundColor: theme.colors.primary, opacity: busy || !catalogReady ? 0.55 : 1 }]}>
-        <Text allowFontScaling maxFontSizeMultiplier={2} style={{ textAlign: 'center', color: theme.colors.inversePrimary, fontFamily: 'SpaceMono-Bold', fontSize: 16 }}>{needsPro ? 'Upgrade to Pro' : 'Add item'}</Text>
-      </TouchableOpacity>
+      <ActionButton label={needsPro ? 'Upgrade to Pro' : 'Add item'} accessibilityLabel={needsPro ? 'Upgrade to Terminal Pro' : 'Add item'}
+        disabled={busy || !catalogReady} onPress={add} />
     </View>
   </View>
   {proGate.proSheet}</>{appNotice.pill}</View>;
@@ -109,5 +109,4 @@ const styles = StyleSheet.create({
   itemInfo: { flex: 1, minWidth: 0, paddingRight: 8 }, itemName: { fontSize: 16, lineHeight: 22 }, itemPrice: { fontSize: 12, lineHeight: 18, marginTop: 4 }, iconButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   footer: { padding: 24, borderTopWidth: StyleSheet.hairlineWidth },
   limitHint: { fontSize: 12, textAlign: 'center', marginBottom: 12 },
-  add: { minHeight: 56, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
 });

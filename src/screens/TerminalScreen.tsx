@@ -1,7 +1,8 @@
+import { ActionButton } from '../components/ActionButton';
 import ShopSubmissionScreen from './ShopSubmissionScreen';
 import { SMALL_NATIVE_SHEET_CORNER_RADIUS } from '../constants/theme';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, Platform, Pressable, ScrollView, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { Alert, AppState, Platform, Pressable, ScrollView, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { SymbolView } from 'expo-symbols';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
@@ -23,7 +24,7 @@ import { TerminalOwnerFocusContext } from '../contexts/TerminalOwnerFocusContext
 import { useTheme } from '../contexts/ThemeContext';
 import { NETWORK_NAME } from '../constants/network';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { clearTerminalRequest, formatTerminalFiatDisplay, formatFiatMinor, formatTerminalAmount, formatTerminalBasketAmount, formatTerminalSats, loadTerminalRequest, parseFiatMinor, parseTerminalAmount, satsFromFiat, saveTerminalRequest, terminalNetwork, TerminalBasket, TerminalBasketLine, TerminalFiatQuote, TerminalRequest, TerminalUnit } from '../services/terminal';
+import { clearTerminalRequest, formatTerminalFiatDisplay, formatFiatMinor, formatTerminalAmount, formatTerminalSats, loadTerminalRequest, parseFiatMinor, parseTerminalAmount, satsFromFiat, saveTerminalRequest, terminalNetwork, TerminalBasket, TerminalBasketLine, TerminalFiatQuote, TerminalRequest, TerminalUnit } from '../services/terminal';
 import { FiatCurrency, getTerminalRates, getTerminalReportingRate, TerminalRates, TerminalReportingRate } from '../services/terminalRates';
 import { recordTerminalSale, updateTerminalSalePayment, TerminalSale } from '../services/terminalSales';
 import { listTerminalRefundsForSale } from '../services/terminalRefunds';
@@ -130,7 +131,7 @@ function ReportsRoute({ walletId, network, rootVisible, selection, settingsUnit,
   return <><View pointerEvents={proGate.isOpen ? 'none' : 'auto'} style={{ flex: 1, backgroundColor: theme.colors.background }}>
     {pro.status === 'pro' ? <TerminalReportsScreen walletId={walletId} network={network} initialSelection={{ ...selection, defaultUnit: settingsUnit === 'BTC' ? 'sats' : settingsUnit }} visible={allowed} onClose={onClose} /> : <>
       <TerminalSheetHeader title="Reports" closeLabel="Close reports" onClose={onClose} />
-      <View style={{ padding: 24 }}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Unlock reports" disabled={!allowed} onPress={proGate.openPro} style={{ minHeight: 50, backgroundColor: theme.colors.primary, borderRadius: 8, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: theme.colors.inversePrimary, fontWeight: '700' }}>Terminal Pro</Text></TouchableOpacity></View>
+      <View style={{ padding: 24 }}><ActionButton label="Terminal Pro" accessibilityLabel="Unlock reports" disabled={!allowed} onPress={proGate.openPro} /></View>
     </>}
   </View>{proGate.proSheet}</>;
 }
@@ -684,16 +685,10 @@ export default function TerminalScreen({ visible = true, onExit }: { visible?: b
       <View style={{ flex: 1, justifyContent: 'center' }}><AnimatedSuccess title="Payment received">{checkoutAmount(sheetWidth)}{frozenSecondary ? <Text style={styles.approx}>{frozenSecondary}</Text> : null}</AnimatedSuccess></View>
       <View style={[styles.actionBar, { paddingBottom: Math.max(24, insets.bottom + 16) }]}>
         {paidSale && paidSale.request.id === request?.id ? <>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Share PDF receipt"
-            accessibilityState={{ busy: receiptState?.sale === paidSale && receiptState.busy }}
-            disabled={endingRequest || (receiptState?.sale === paidSale && receiptState.busy)}
-            style={[styles.secondary, styles.receiptAction]} onPress={() => { void sharePaidReceipt(paidSale); }}>
-            {receiptState?.sale === paidSale && receiptState.busy ? <ActivityIndicator color={theme.colors.bitcoin} /> : <Text style={styles.secondaryText}>Share PDF receipt</Text>}
-          </TouchableOpacity>
+          <ActionButton secondary label="Share PDF receipt" style={styles.receiptAction}
+            busy={receiptState?.sale === paidSale && receiptState.busy} disabled={endingRequest} onPress={() => sharePaidReceipt(paidSale)} />
         </> : null}
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="New sale" disabled={endingRequest} style={styles.primaryAction} onPress={dismiss}>
-          {endingRequest ? <ActivityIndicator color={theme.colors.bitcoin} /> : <Text style={styles.primaryActionText}>New sale</Text>}
-        </TouchableOpacity>
+        <ActionButton label="New sale" busy={endingRequest} onPress={dismiss} />
       </View>
       {invoiceNotice.pill}
     </View>;
@@ -707,7 +702,8 @@ export default function TerminalScreen({ visible = true, onExit }: { visible?: b
           {!validated || isExpired ? <Text style={styles.checkoutTitle}>{!validated ? stage === 'verificationUnavailable' ? 'Cannot validate request' : 'Checking saved request' : 'Request expired'}</Text> : null}
           {error ? <Text style={styles.error}>{error}</Text> : null}
           {!validated && !isLightningInitialized ? <Text style={styles.error}>{lightningInitAttempted ? (lightningInitError || 'Lightning is unavailable. Retry when connected.') : 'Connecting to Lightning…'}</Text> : null}
-          {stage === 'verificationUnavailable' || isExpired ? <TouchableOpacity style={styles.secondary} onPress={() => { if (validated) void verify(true); else retryValidation(value => value + 1); }}><Text style={styles.secondaryText}>{validated ? 'Check payment' : 'Retry validation'}</Text></TouchableOpacity> : null}
+          {stage === 'verificationUnavailable' || isExpired ? <ActionButton secondary label={validated ? 'Check payment' : 'Retry validation'}
+            onPress={() => { if (validated) void verify(true); else retryValidation(value => value + 1); }} /> : null}
         </View>
       </ScrollView>
       {invoiceNotice.pill}
@@ -732,7 +728,7 @@ export default function TerminalScreen({ visible = true, onExit }: { visible?: b
         : activeWallet.type === 'watch-only' ? <View style={styles.center}>
             <Feather name="eye" size={40} color={theme.colors.muted} />
             <Text style={styles.message}>This watch-only wallet cannot create Lightning payment requests.</Text>
-            <TouchableOpacity style={styles.secondary} onPress={exit}><Text style={styles.secondaryText}>Exit terminal</Text></TouchableOpacity>
+            <ActionButton secondary label="Exit terminal" onPress={exit} />
           </View>
         : <View style={styles.entry}>
             <View style={styles.amountArea}>
@@ -766,9 +762,17 @@ export default function TerminalScreen({ visible = true, onExit }: { visible?: b
           <Pressable accessibilityRole="button" accessibilityLabel="Items" disabled={stage === 'creating'} style={styles.itemsCapsule} onPress={() => { setBasketError(''); checkoutNavigation.current?.navigate('QuickItems'); }}><GlassView width={80} height={36} shape="capsule" interactive={checkoutFocused && !transitioning} style={styles.glassSurface}><Text style={styles.salesLabel}>Items</Text></GlassView></Pressable>
         </View>
       </View>
-      <TouchableOpacity testID="terminal-request" disabled={requestDisabled} style={[styles.primaryAction, requestDisabled && styles.disabled]} onPress={() => { if (busy.current) return; if (request) { checkoutNavigation.current?.navigate('Invoice'); return; } if (hydrationFailed) { setError(''); reload(v => v + 1); } else if (retryEntry) void retryCheckoutConnection(); else void requestPayment(); }}>
-        {endingRequest || stage === 'creating' || retryingLightning ? <ActivityIndicator accessibilityLabel={retryingLightning ? 'Reconnecting to Lightning' : endingRequest ? 'Closing invoice' : 'Generating invoice'} color={theme.colors.bitcoin} /> : <Text style={styles.primaryActionText}>{hasRequest ? 'Resume invoice' : hydrationFailed ? 'Retry loading' : retryEntry ? 'Retry Lightning' : 'Generate invoice'}</Text>}
-      </TouchableOpacity>
+      <ActionButton testID="terminal-request" disabled={requestDisabled}
+        label={hasRequest ? 'Resume invoice' : hydrationFailed ? 'Retry loading' : retryEntry ? 'Retry Lightning' : 'Generate invoice'}
+        busy={endingRequest || stage === 'creating' || retryingLightning}
+        busyLabel={retryingLightning ? 'Reconnecting to Lightning' : endingRequest ? 'Closing invoice' : 'Generating invoice'}
+        onPress={() => {
+          if (busy.current) return;
+          if (request) checkoutNavigation.current?.navigate('Invoice');
+          else if (hydrationFailed) { setError(''); reload(v => v + 1); }
+          else if (retryEntry) void retryCheckoutConnection();
+          else void requestPayment();
+        }} />
     </View>}
     {checkoutNotice.pill}
   </View>;
@@ -876,9 +880,6 @@ function makeStyles(background: string, primary: string, inversePrimary: string,
     itemsRow: { position: 'absolute', top: itemsCenter - 22, left: 0, right: 0, height: 44, alignItems: 'center', justifyContent: 'center' },
     itemsCapsule: { width: 80, height: 36 },
     actionBar: { paddingHorizontal: 24, paddingTop: actionTopPadding, paddingBottom: actionBottomPadding },
-    primaryAction: { backgroundColor: primary, minHeight: actionHeight, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-    primaryActionText: { color: inversePrimary, fontFamily: 'SpaceMono-Bold', fontSize: 16 },
-    disabled: { opacity: 0.55 },
     checkoutScroll: { flex: 1, minHeight: 0 },
     checkoutScrollContent: { flexGrow: 1, paddingTop: 20, paddingBottom: 36 },
     checkout: { paddingHorizontal: 24, paddingBottom: 20, alignItems: 'center', justifyContent: 'center' },
@@ -890,9 +891,7 @@ function makeStyles(background: string, primary: string, inversePrimary: string,
     orangeSymbol: { color: bitcoin },
     primary: { backgroundColor: primary, borderRadius: 8, minHeight: 54, minWidth: 210, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, marginTop: 28 },
     primaryText: { color: inversePrimary, fontFamily: 'SpaceMono-Bold', fontSize: 15 },
-    secondary: { borderColor: border, borderWidth: 1, borderRadius: 8, minHeight: 46, minWidth: 150, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 22, marginTop: 20 },
     receiptAction: { marginTop: 8, marginBottom: 8 },
-    secondaryText: { color: primary, fontFamily: 'SpaceMono-Bold', fontSize: 13 },
     center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 },
     message: { color: primary, fontFamily: 'SpaceMono-Regular', fontSize: 15, textAlign: 'center', marginTop: 18 },
     error: { color: muted, fontFamily: 'SpaceMono-Regular', fontSize: 12, textAlign: 'center' },

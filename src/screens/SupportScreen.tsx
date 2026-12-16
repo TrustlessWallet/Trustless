@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/ActionButton';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useMemo, useEffect } from 'react';
 import { Linking, View, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
@@ -100,10 +101,7 @@ const SupportScreen = () => {
       </View>
 
       <View style={styles.actionsContainer}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Copy donation address" style={styles.actionButton} onPress={copyToClipboard}>
-          <Feather name="copy" size={20} color={theme.colors.inversePrimary} />
-          <Text style={styles.actionButtonText}>{copied ? 'Copied!' : 'Copy address'}</Text>
-        </TouchableOpacity>
+        <ActionButton label={copied ? 'Copied!' : 'Copy address'} accessibilityLabel="Copy donation address" icon="copy" onPress={copyToClipboard} />
       </View>
     </ScrollView>{appNotice.pill}</View>
   );
@@ -212,21 +210,6 @@ const getStyles = (theme: Theme, isDark: boolean) => StyleSheet.create({
     justifyContent: 'center',
     marginTop: 8,
   },
-  actionButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    padding: 12,
-    borderRadius: 8,
-    backgroundColor: theme.colors.primary,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  actionButtonText: {
-    color: theme.colors.inversePrimary,
-    fontSize: 16,
-    fontWeight: '600',
-  }
 });
 
 export default SupportScreen;

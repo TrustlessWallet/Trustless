@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/ActionButton';
 import { transactionCounterparty } from '../constants/format';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useEffect, useMemo, useCallback, useRef, useContext } from 'react';
@@ -661,23 +662,12 @@ const WalletScreen = () => {
         return (
             <View style={{ flex: 1 }}><SafeAreaView style={styles.container} edges={['right', 'left']}>
                 <View style={styles.emptyStateContainer}>
-                    {bootstrapError && <TouchableOpacity style={styles.importButton} onPress={retryBootstrap}>
-                        <Text style={styles.importButtonText}>{bootstrapError} Tap to retry.</Text>
-                    </TouchableOpacity>}
-                    {!bootstrapError && <TouchableOpacity style={styles.createButton} onPress={() => navigation.navigate('BackupIntro')}>
-                        <Feather name="plus-circle" size={18} color={theme.colors.inversePrimary} />
-                        <Text style={styles.createButtonText}>Create a new wallet</Text>
-                    </TouchableOpacity>}
+                    {bootstrapError && <ActionButton secondary label={`${bootstrapError} Tap to retry.`} onPress={retryBootstrap} style={{ marginVertical: 6 }} />}
+                    {!bootstrapError && <ActionButton label="Create a new wallet" icon="plus-circle" style={{ marginVertical: 6 }} onPress={() => navigation.navigate('BackupIntro')} />}
                     <View style={{ width: '100%' }}>
                         {!bootstrapError && <Text style={styles.orText}>Or</Text>}
-                        <TouchableOpacity style={styles.importButton} onPress={() => navigation.navigate('RecoverWallet')}>
-                            <Feather name="refresh-ccw" size={18} color={theme.colors.primary} />
-                            <Text style={styles.importButtonText}>Import existing wallet</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity style={styles.importButton} onPress={() => navigation.navigate('ImportWatchOnly')}>
-                            <Feather name="eye" size={18} color={theme.colors.primary} />
-                            <Text style={styles.importButtonText}>Import watch-only wallet</Text>
-                        </TouchableOpacity>
+                        <ActionButton secondary label="Import existing wallet" icon="refresh-ccw" style={{ marginVertical: 6 }} onPress={() => navigation.navigate('RecoverWallet')} />
+                        <ActionButton secondary label="Import watch-only wallet" icon="eye" style={{ marginVertical: 6 }} onPress={() => navigation.navigate('ImportWatchOnly')} />
                     </View>
                 </View>
             </SafeAreaView>{appNotice.pill}</View>
@@ -797,7 +787,7 @@ const WalletScreen = () => {
                                 }
                             >
                                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                                    <Text style={styles.balanceText}>
+                                    <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.55} style={styles.balanceText}>
                                         {hideBalance ? '*******' : (
                                             isLightningMode ? (
                                                 <>{new Intl.NumberFormat('en-US').format(displayBalance)} sats</>
@@ -939,28 +929,12 @@ const WalletScreen = () => {
 
                                 <View style={styles.sheetButtonRow}>
                                     <View style={styles.sheetActionCol}>
-                                        <TouchableOpacity
-                                            style={styles.sheetPrimaryButton}
-                                            onPress={() => {
-                                                closeLiquiditySheet(() => navigation.navigate('LightningTopUp' as any));
-                                            }}
-                                        >
-                                            <Feather name="plus" size={18} color={theme.colors.inversePrimary} />
-                                            <Text style={styles.sheetPrimaryButtonText}>Top-up</Text>
-                                        </TouchableOpacity>
+                                        <ActionButton label="Top-up" icon="plus" onPress={() => closeLiquiditySheet(() => navigation.navigate('LightningTopUp' as any))} />
                                         <Text style={styles.sheetButtonSub}>On-chain to Lightning</Text>
                                     </View>
 
                                     <View style={styles.sheetActionCol}>
-                                        <TouchableOpacity
-                                            style={styles.sheetPrimaryButton}
-                                            onPress={() => {
-                                                closeLiquiditySheet(() => navigation.navigate('WithdrawToOnchain' as any));
-                                            }}
-                                        >
-                                            <Feather name="minus" size={18} color={theme.colors.inversePrimary} />
-                                            <Text style={styles.sheetPrimaryButtonText}>Withdraw</Text>
-                                        </TouchableOpacity>
+                                        <ActionButton label="Withdraw" icon="minus" onPress={() => closeLiquiditySheet(() => navigation.navigate('WithdrawToOnchain' as any))} />
                                         <Text style={styles.sheetButtonSub}>Lightning to on-chain</Text>
                                     </View>
                                 </View>
@@ -1016,45 +990,11 @@ const getStyles = (theme: Theme, screenHeight: number) => StyleSheet.create({
         justifyContent: 'center',
         padding: 24,
     },
-    createButton: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 8,
-        backgroundColor: theme.colors.primary,
-        paddingVertical: 16,
-        marginVertical: 6,
-        borderRadius: 8,
-        width: '100%'
-    },
-    createButtonText: {
-        color: theme.colors.inversePrimary,
-        fontSize: 16,
-        fontWeight: '600'
-    },
     orText: {
         fontSize: 16,
         color: theme.colors.muted,
         textAlign: 'center',
         marginVertical: 16
-    },
-    importButton: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 8,
-        backgroundColor: theme.colors.background,
-        paddingVertical: 16,
-        marginVertical: 6,
-        borderRadius: 8,
-        borderWidth: 1,
-        borderColor: theme.colors.primary,
-        width: '100%'
-    },
-    importButtonText: {
-        color: theme.colors.primary,
-        fontSize: 16,
-        fontWeight: '600'
     },
     topSection: {
         minHeight: screenHeight * 0.65,
@@ -1082,7 +1022,7 @@ const getStyles = (theme: Theme, screenHeight: number) => StyleSheet.create({
     },
     backupReminderText: {
         fontSize: 13,
-        color: theme.colors.bitcoin,
+        color: theme.colors.primary,
     },
     headerRow: {
         flexDirection: 'row',
@@ -1133,10 +1073,12 @@ const getStyles = (theme: Theme, screenHeight: number) => StyleSheet.create({
         flex: 1,
     },
     balanceContainer: {
+        flexShrink: 1,
         alignItems: 'center',
         justifyContent: 'center',
     },
     balanceText: {
+        flexShrink: 1,
         fontSize: 36,
         fontFamily: 'SpaceMono-Bold',
         fontWeight: 'bold',
@@ -1309,21 +1251,6 @@ const getStyles = (theme: Theme, screenHeight: number) => StyleSheet.create({
         flex: 1,
         alignItems: 'center',
         gap: 10,
-    },
-    sheetPrimaryButton: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: theme.colors.primary,
-        paddingVertical: 14,
-        borderRadius: 8,
-        width: '100%',
-        gap: 8,
-    },
-    sheetPrimaryButtonText: {
-        fontSize: 15,
-        fontWeight: '600',
-        color: theme.colors.inversePrimary,
     },
     sheetButtonSub: {
         fontSize: 12,

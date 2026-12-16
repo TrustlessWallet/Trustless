@@ -1,7 +1,8 @@
+import { ActionButton } from '../components/ActionButton';
 import { transactionCounterparty } from '../constants/format';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useMemo, useEffect } from 'react';
-import { View, StyleSheet, ScrollView, TouchableOpacity, Linking, ActivityIndicator } from 'react-native';
+import { View, StyleSheet, ScrollView, Linking, ActivityIndicator } from 'react-native';
 import { Text } from '../components/StyledText';
 import { useRoute, RouteProp, useIsFocused, useNavigation } from '@react-navigation/native';
 import { Feather } from '@expo/vector-icons';
@@ -114,9 +115,7 @@ const TransactionDetailsScreen = () => {
           {paramTxId ? 'Transaction details unavailable.' : 'Transaction not found.'}
         </Text>
         {!!paramTxId && !!activeWallet && (
-          <TouchableOpacity accessibilityRole="button" onPress={() => void refetch()} style={styles.explorerButton}>
-            <Text style={styles.explorerButtonText}>Retry</Text>
-          </TouchableOpacity>
+          <ActionButton label="Retry" onPress={() => void refetch()} style={{ marginHorizontal: 24 }} />
         )}
       </View>{appNotice.pill}</View>
     );
@@ -180,10 +179,7 @@ const TransactionDetailsScreen = () => {
         <DetailRow label={isLightning ? "Payment hash" : "Transaction ID"} value={txId} valueStyle={styles.addressValue} styles={styles} />
       </View>
       {!isLightning && (
-        <TouchableOpacity style={styles.explorerButton} onPress={handleOpenExplorer}>
-          <Feather name="external-link" size={18} color={theme.colors.inversePrimary} />
-          <Text style={styles.explorerButtonText}>View on block explorer</Text>
-        </TouchableOpacity>
+        <ActionButton label="View on block explorer" icon="external-link" onPress={handleOpenExplorer} style={{ marginHorizontal: 24 }} />
       )}
     </ScrollView>{appNotice.pill}</View>
   );
@@ -199,8 +195,6 @@ const getStyles = (theme: Theme) => StyleSheet.create({
   label: { fontSize: 16, color: theme.colors.primary, marginBottom: 4, fontWeight: '500' },
   value: { fontSize: 16, color: theme.colors.muted },
   addressValue: { fontFamily: 'monospace', flexShrink: 1 },
-  explorerButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: theme.colors.primary, marginHorizontal: 24, padding: 16, borderRadius: 8 },
-  explorerButtonText: { color: theme.colors.inversePrimary, fontSize: 16, fontWeight: '600' },
   orangeSymbol: { color: theme.colors.bitcoin, },
 });
 

@@ -1,8 +1,9 @@
+import { ActionButton } from '../components/ActionButton';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
+import { View, StyleSheet, ScrollView } from 'react-native';
 import { Text } from '../components/StyledText';
-import { Feather } from '@expo/vector-icons';
+
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types';
@@ -66,18 +67,8 @@ const ShowMnemonicScreen = () => {
                     })}
                 </View>
             </View>
-            <TouchableOpacity style={styles.button} onPress={handleContinue} disabled={confirming}>
-                <View style={styles.buttonContentRowCentered}>
-                    <Feather
-                        name={isBackupMode ? "check-circle" : "arrow-right-circle"}
-                        size={18}
-                        color={theme.colors.inversePrimary}
-                    />
-                    <Text style={styles.buttonText}>
-                        {isBackupMode && walletId ? 'I saved my recovery phrase' : isBackupMode ? 'Done' : 'Check my backup'}
-                    </Text>
-                </View>
-            </TouchableOpacity>
+            <ActionButton label={isBackupMode && walletId ? 'I saved my recovery phrase' : isBackupMode ? 'Done' : 'Check my backup'}
+                icon={isBackupMode ? 'check-circle' : 'arrow-right-circle'} busy={confirming} onPress={handleContinue} />
         </ScrollView>{appNotice.pill}</View>
     );
 };
@@ -117,20 +108,5 @@ const getStyles = (theme: Theme) => StyleSheet.create({
         paddingVertical: 8,
         color: theme.colors.primary,
     },
-    button: {
-        backgroundColor: theme.colors.primary,
-        paddingVertical: 16,
-        paddingHorizontal: 32,
-        borderRadius: 8,
-        width: '100%',
-        alignItems: 'center'
-    },
-    buttonText: {
-        color: theme.colors.inversePrimary,
-        fontSize: 16,
-        fontWeight: '600',
-        letterSpacing: 0.5,
-    },
-    buttonContentRowCentered: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
 });
 export default ShowMnemonicScreen;

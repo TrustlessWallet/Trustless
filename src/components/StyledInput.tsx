@@ -31,11 +31,13 @@ export const StyledInput: React.FC<StyledInputProps> = ({
   const focusAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    Animated.timing(focusAnim, {
+    const animation = Animated.timing(focusAnim, {
       toValue: isFocused ? 1 : 0,
-      duration: 300,
+      duration: 140,
       useNativeDriver: true,
-    }).start();
+    });
+    animation.start();
+    return () => animation.stop();
   }, [isFocused]);
 
   const handleFocus = (event: any) => {
@@ -48,14 +50,14 @@ export const StyledInput: React.FC<StyledInputProps> = ({
     if (onBlur) onBlur(event);
   };
   
-const baseContainerStyle: ViewStyle = {
+  const baseContainerStyle: ViewStyle = {
     backgroundColor: theme.colors.surface,
-    borderColor: isFocused ? 'transparent' : theme.colors.border,
+    borderColor: theme.colors.border,
     borderRadius: theme.LAYOUT.radius,
     borderWidth: 1,
     alignItems: (multiline ? 'flex-start' : 'center') as 'flex-start' | 'center',
     ...(multiline ? { minHeight: theme.LAYOUT.inputHeight } : { height: theme.LAYOUT.inputHeight }),
-};
+  };
 
   return (
     <View style={[styles.container, baseContainerStyle, containerStyle]}>
@@ -64,7 +66,7 @@ const baseContainerStyle: ViewStyle = {
         style={[
           StyleSheet.absoluteFill,
           {
-            borderColor: theme.colors.bitcoin,
+            borderColor: theme.colors.primary,
             borderWidth: 1,
             borderRadius: theme.LAYOUT.radius,
             opacity: focusAnim, 
@@ -75,7 +77,8 @@ const baseContainerStyle: ViewStyle = {
       
       <TextInput
         ref={ref}
-        allowFontScaling={false}
+        allowFontScaling
+        maxFontSizeMultiplier={1.3}
         onFocus={handleFocus}
         onBlur={handleBlur}
         multiline={multiline}

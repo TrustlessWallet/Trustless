@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/ActionButton';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { View, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, Alert, TextInput, TouchableWithoutFeedback, Keyboard, SafeAreaView } from 'react-native';
@@ -76,7 +77,6 @@ const AddressBookScreen = () => {
         { text: "Cancel", style: "cancel" },
         {
           text: "Delete",
-          style: "destructive",
           onPress: async () => {
     appNotice.dismiss();
             try {
@@ -175,10 +175,7 @@ const AddressBookScreen = () => {
           />
         )}
         <View style={styles.footer}>
-            <TouchableOpacity style={styles.addButton} onPress={() => navigation.navigate('AddSavedAddress')}>
-            <Feather name="plus-circle" size={20} color={theme.colors.inversePrimary} />
-            <Text style={styles.addButtonText}>Add new address</Text>
-            </TouchableOpacity>
+            <ActionButton label="Add new address" icon="plus-circle" onPress={() => navigation.navigate('AddSavedAddress')} />
         </View>
       </SafeAreaView>
     </TouchableWithoutFeedback>{appNotice.pill}</View>
@@ -266,20 +263,6 @@ const getStyles = (theme: Theme) => StyleSheet.create({
     backgroundColor: theme.colors.background,
     borderTopWidth: 1,
     borderTopColor: theme.colors.border,
-  },
-  addButton: { 
-    flexDirection: 'row', 
-    alignItems: 'center', 
-    justifyContent: 'center', 
-    gap: 8, 
-    backgroundColor: theme.colors.primary, 
-    padding: 16, 
-    borderRadius: 8 
-  },
-  addButtonText: { 
-    color: theme.colors.inversePrimary, 
-    fontSize: 16, 
-    fontWeight: '600' 
   },
   emptyContainer: { 
     flex: 1, 

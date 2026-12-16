@@ -1,9 +1,8 @@
+import { ActionButton } from '../components/ActionButton';
+import { FieldError } from '../components/FieldError';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useMemo, useRef, useState } from 'react';
-import {
-    ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, ScrollView,
-    StyleSheet, TouchableOpacity, View,
-} from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { Feather } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -129,7 +128,7 @@ export default function WalletImportForm({ label, placeholder, hint, prepareImpo
                         </View>
                     }
                 />
-                {error ? <Text style={styles.error} accessibilityRole="alert" accessibilityLiveRegion="polite">{error}</Text> : null}
+                {error ? <FieldError message={error} /> : null}
                 {suggestions.length > 0 && (
                     <View style={styles.suggestions}>
                         {suggestions.map(word => (
@@ -143,11 +142,7 @@ export default function WalletImportForm({ label, placeholder, hint, prepareImpo
                 <Text style={styles.hint}>{hint}</Text>
             </ScrollView>
             <View style={styles.footer}>
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Import wallet"
-                    accessibilityState={{ disabled, busy: loading }} disabled={disabled} onPress={importWallet}
-                    style={[styles.button, disabled && !loading && styles.disabled]}>
-                    {loading ? <ActivityIndicator color={theme.colors.bitcoin} /> : <Text style={styles.buttonText}>Import wallet</Text>}
-                </TouchableOpacity>
+                <ActionButton label="Import wallet" disabled={disabled} busy={loading} onPress={importWallet} />
             </View>
         </KeyboardAvoidingView>{appNotice.pill}</View>
     );
@@ -161,12 +156,8 @@ const getStyles = (theme: Theme) => StyleSheet.create({
     actions: { flexDirection: 'row', alignItems: 'flex-start', flex: 1, paddingTop: 4 },
     iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
     hint: { color: theme.colors.muted, fontSize: 13, lineHeight: 20, marginTop: 8 },
-    error: { color: theme.colors.error, fontSize: 13, lineHeight: 20, marginTop: 8 },
     suggestions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
     suggestion: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 8, backgroundColor: theme.colors.surface },
     suggestionText: { fontSize: 14, color: theme.colors.primary },
     footer: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: 24 },
-    button: { backgroundColor: theme.colors.primary, borderRadius: 8, minHeight: 56, alignItems: 'center', justifyContent: 'center' },
-    buttonText: { color: theme.colors.inversePrimary, fontSize: 16, fontWeight: '600' },
-    disabled: { opacity: 0.5 },
 });

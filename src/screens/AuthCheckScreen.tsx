@@ -1,11 +1,12 @@
+import { ActionButton } from '../components/ActionButton';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useEffect, useState, useMemo } from 'react';
-import { View, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import { useNavigation, StackActions } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types';
 import { Text } from '../components/StyledText';
-import { Feather } from '@expo/vector-icons';
+
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from '../contexts/ThemeContext';
 import { Theme } from '../constants/theme';
@@ -73,22 +74,7 @@ const AuthCheckScreen = () => {
         <View style={{ flex: 1 }}><View style={styles.container}>
             <Text style={styles.title}>Authentication required</Text>
             <Text style={styles.subtitle}>Please authenticate to access your wallet</Text>
-            <TouchableOpacity
-                style={styles.button}
-                onPress={run_authentication}
-                disabled={is_authenticating}
-            >
-                {is_authenticating ? (
-                    <ActivityIndicator color={theme.colors.bitcoin} />
-                ) : (
-                    <View style={styles.button_content_row}>
-                        <Feather name="unlock" size={18} color={theme.colors.inversePrimary} />
-                        <Text style={styles.button_text}>
-                            Authenticate
-                        </Text>
-                    </View>
-                )}
-            </TouchableOpacity>
+            <ActionButton label="Authenticate" icon="unlock" busy={is_authenticating} onPress={run_authentication} />
         </View>{appNotice.pill}</View>
     );
 };
@@ -114,29 +100,6 @@ const get_styles = (theme: Theme) => StyleSheet.create({
         marginBottom: 16,
         textAlign: 'center',
     },
-    button: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 6,
-        backgroundColor: theme.colors.primary,
-        paddingVertical: 16,
-        paddingHorizontal: 16,
-        borderRadius: 8,
-        width: '60%',
-        minHeight: 56
-    },
-    button_text: {
-        color: theme.colors.inversePrimary,
-        fontSize: 16,
-        fontWeight: '600',
-    },
-    button_content_row: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 8,
-    }
 });
 
 export default AuthCheckScreen;

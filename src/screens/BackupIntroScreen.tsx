@@ -1,6 +1,7 @@
+import { ActionButton } from '../components/ActionButton';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useMemo, useRef } from 'react';
-import { View, StyleSheet, TouchableOpacity, ActivityIndicator, Keyboard, ScrollView } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Keyboard, ScrollView } from 'react-native';
 import { Text } from '../components/StyledText';
 import { StyledInput } from '../components/StyledInput';
 import { useNavigation } from '@react-navigation/native';
@@ -51,9 +52,7 @@ const BackupIntroScreen = () => {
                 <Text style={[styles.choiceText, strength === value && styles.selectedText]}>{value * 3 / 32} words</Text>
             </TouchableOpacity>)}
         </View>
-        <TouchableOpacity accessibilityRole="button" style={styles.button} disabled={loading} onPress={showPhrase}>
-            {loading ? <ActivityIndicator color={theme.colors.bitcoin} /> : <Text style={styles.buttonText}>Show recovery phrase</Text>}
-        </TouchableOpacity>
+        <ActionButton label="Show recovery phrase" busy={loading} onPress={showPhrase} style={{ marginTop: 32 }} />
     </ScrollView>{appNotice.pill}</View>;
 };
 const getStyles = (theme: Theme) => StyleSheet.create({
@@ -67,7 +66,5 @@ const getStyles = (theme: Theme) => StyleSheet.create({
     selected: { backgroundColor: theme.colors.primary, borderColor: theme.colors.primary },
     choiceText: { fontSize: 14, color: theme.colors.primary },
     selectedText: { color: theme.colors.inversePrimary },
-    button: { backgroundColor: theme.colors.primary, borderRadius: 8, minHeight: 56, justifyContent: 'center', alignItems: 'center', marginTop: 32 },
-    buttonText: { fontSize: 16, fontWeight: '600', color: theme.colors.inversePrimary },
 });
 export default BackupIntroScreen;

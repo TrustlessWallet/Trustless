@@ -1,6 +1,8 @@
+import { ActionButton } from '../components/ActionButton';
+import { FieldError } from '../components/FieldError';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useMemo } from 'react';
-import { View, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, StyleSheet, TouchableOpacity } from 'react-native';
 import { Text } from '../components/StyledText';
 import { Feather } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -126,7 +128,7 @@ const AddSavedAddressScreen = () => {
             </View>
           }
         />
-        {addressError ? <Text accessibilityRole="alert" style={{ color: theme.colors.error, fontSize: 13, marginTop: 8 }}>{addressError}</Text> : null}
+        {addressError ? <FieldError message={addressError} /> : null}
         {!!address.trim() && (
           <AddressText
             style={styles.addressPreview}
@@ -146,20 +148,7 @@ const AddSavedAddressScreen = () => {
       />
 
 
-      <TouchableOpacity
-        style={[styles.button, loading && styles.buttonDisabled]}
-        onPress={handleSaveAddress}
-        disabled={loading}
-      >
-        {loading ? (
-          <ActivityIndicator color={theme.colors.bitcoin} />
-        ) : (
-          <View style={styles.buttonContentRow}>
-            <Feather name="plus-circle" size={18} color={theme.colors.inversePrimary} />
-            <Text style={styles.buttonText}>Add address</Text>
-          </View>
-        )}
-      </TouchableOpacity>
+      <ActionButton label="Add address" icon="plus-circle" busy={loading} onPress={handleSaveAddress} />
     </View>{appNotice.pill}</View>
   );
 };
@@ -187,28 +176,6 @@ const getStyles = (theme: Theme) => StyleSheet.create({
   },
   scanButton: {
     padding: 10
-  },
-  button: {
-    backgroundColor: theme.colors.primary,
-    borderRadius: 8,
-    padding: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 56
-  },
-  buttonDisabled: {
-    opacity: 0.5,
-  },
-  buttonText: {
-    color: theme.colors.inversePrimary,
-    fontSize: 16,
-    fontWeight: '600'
-  },
-  buttonContentRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8
   },
 });
 

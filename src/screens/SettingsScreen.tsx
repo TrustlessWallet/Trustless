@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/ActionButton';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { View, StyleSheet, TouchableOpacity, Alert, KeyboardAvoidingView, Platform, Keyboard, ActivityIndicator, Linking, Animated } from 'react-native';
@@ -246,7 +247,6 @@ const SettingsScreen = () => {
         { text: "Cancel", style: "cancel" },
         {
           text: "Reset",
-          style: "destructive",
           onPress: async () => {
             try {
               await resetWallet();
@@ -678,11 +678,11 @@ const SettingsScreen = () => {
                   {connection_status === 'testing' && (
                     <View style={styles.testing_container}>
                       <ActivityIndicator size="small" color={theme.colors.bitcoin} />
-                      <Text style={styles.status_text}>Testing...</Text>
+                      <Text style={styles.status_text}>Testing…</Text>
                     </View>
                   )}
-                  {connection_status === 'connected' && <Text style={[styles.status_text, { color: theme.colors.bitcoin }]}>● Connected</Text>}
-                  {connection_status === 'failed' && <Text style={[styles.status_text, { color: theme.colors.error }]}>● Failed</Text>}
+                  {connection_status === 'connected' && <Text style={[styles.status_text, { color: theme.colors.primary }]}>✓ Connected</Text>}
+                  {connection_status === 'failed' && <Text style={[styles.status_text, { color: theme.colors.error }]}>! Failed</Text>}
                 </View>
               </View>
               <Feather
@@ -744,14 +744,7 @@ const SettingsScreen = () => {
                   <Text style={styles.checkbox_label}>Use public nodes if my node is offline</Text>
                 </TouchableOpacity>
                 <Text style={styles.helper_text}>Public nodes can see the wallet address queries sent to them.</Text>
-                <TouchableOpacity
-                  style={[styles.save_button, connection_status === 'testing' && styles.disabled_button]}
-                  onPress={handle_save_node_url}
-                  disabled={connection_status === 'testing'}
-                >
-                  <Feather name="save" size={16} color={theme.colors.inversePrimary} />
-                  <Text style={styles.save_button_text}>Save & apply</Text>
-                </TouchableOpacity>
+                <ActionButton label="Save & apply" icon="save" onPress={handle_save_node_url} busy={connection_status === 'testing'} />
               </View>
             )}
           </View>
@@ -873,7 +866,10 @@ const SettingsScreen = () => {
           <Text style={styles.section_title}>Danger Zone</Text>
           <View style={styles.row_wrapper}>
             <TouchableOpacity accessibilityRole="button" style={styles.row} onPress={handle_reset}>
-              <Text style={styles.row_label}>Reset App</Text>
+              <View style={styles.row_header_group}>
+                <Feather name="alert-triangle" size={18} color={theme.colors.primary} />
+                <Text style={styles.row_label}>Reset App</Text>
+              </View>
               <Feather name="chevron-right" size={24} color={theme.colors.primary} />
             </TouchableOpacity>
           </View>
@@ -990,24 +986,6 @@ const get_styles = (theme: Theme) => StyleSheet.create({
   checkbox_label: {
     fontSize: 14,
     color: theme.colors.primary,
-  },
-  save_button: {
-    alignSelf: 'flex-start',
-    backgroundColor: theme.colors.primary,
-    borderRadius: 6,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: 6,
-  },
-  disabled_button: {
-    opacity: 0.5,
-  },
-  save_button_text: {
-    color: theme.colors.inversePrimary,
-    fontSize: 14,
-    fontWeight: '600',
   },
   row_header_group: {
     flexDirection: 'row',

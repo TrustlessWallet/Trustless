@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/ActionButton';
 import AnimatedSuccess from '../components/AnimatedSuccess';
 import { TerminalSearchInput } from '../components/TerminalSearchInput';
 import React, { useEffect, useRef, useState } from 'react';
@@ -210,7 +211,7 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
     if (saveFailed) {
       Alert.alert('Close without saving?', 'The latest changes could be lost.', [
         { text: 'Keep open', style: 'cancel' },
-        { text: 'Close', style: 'destructive', onPress: onClose },
+        { text: 'Close', onPress: onClose },
       ]);
     } else onClose();
   }
@@ -220,42 +221,15 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
   }
 
   function button(title: string, press: () => void, primary = false, selected?: boolean) {
-    const compact = selected !== undefined;
     const loading = (primary && action === 'primary') || title === action;
+    if (selected === undefined) {
+      return <ActionButton key={title} label={title} secondary={!primary} disabled={busy} busy={loading} onPress={press} />;
+    }
     return (
-      <TouchableOpacity
-        key={title}
-        accessibilityRole="button"
-        accessibilityState={{ disabled: busy, selected, busy: loading }}
-        disabled={busy}
-        onPress={press}
-        style={[
-          styles.button,
-          !compact && { minHeight: 56 },
-          loading && { paddingHorizontal: 42 },
-          primary && { borderWidth: 0 },
-          {
-            borderColor: selected ? colors.bitcoin : compact ? colors.border : colors.primary,
-            backgroundColor: primary ? colors.primary : 'transparent',
-          },
-        ]}
-      >
-        {loading && (
-          <ActivityIndicator
-            style={{ position: 'absolute', left: 16 }}
-            color={primary ? colors.inversePrimary : colors.primary}
-          />
-        )}
-        <Text
-          style={{
-            textAlign: 'center',
-            color: primary ? colors.inversePrimary : colors.primary,
-            fontFamily: compact ? 'SpaceMono-Regular' : 'SpaceMono-Bold',
-            fontSize: compact ? 14 : 16,
-          }}
-        >
-          {title}
-        </Text>
+      <TouchableOpacity key={title} accessibilityRole="button"
+        accessibilityState={{ disabled: busy, selected }} disabled={busy}
+        onPress={press} style={[styles.button, { borderColor: selected ? colors.bitcoin : colors.border }]}>
+        <Text style={{ textAlign: 'center', color: colors.primary, fontSize: 14 }}>{title}</Text>
       </TouchableOpacity>
     );
   }
@@ -846,7 +820,7 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
                 }
               }}
             >
-              {d.pin && <Marker key={d.pin.latitude + ',' + d.pin.longitude} coordinate={d.pin} />}
+              {d.pin && <Marker pinColor={colors.bitcoin} key={d.pin.latitude + ',' + d.pin.longitude} coordinate={d.pin} />}
             </MapView>
             {d.pin && copy(`${d.pin.latitude.toFixed(5)}, ${d.pin.longitude.toFixed(5)}`)}
             {partial && copy('Some listings are unavailable. Check BTC Map for your shop before continuing.')}
@@ -939,7 +913,7 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
                 scrollEnabled={false}
                 zoomEnabled={false}
               >
-                <Marker coordinate={d.pin} />
+                <Marker pinColor={colors.bitcoin} coordinate={d.pin} />
               </MapView>
             )}
             {button('Edit location', () => {

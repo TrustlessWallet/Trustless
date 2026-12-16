@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/ActionButton';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { ActivityIndicator, Animated, Easing, FlatList, View, StyleSheet, TouchableOpacity, Pressable, SafeAreaView, Image, Linking, Clipboard, useWindowDimensions } from 'react-native';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
@@ -324,11 +325,7 @@ const OnboardingWalletScreen = () => {
             />
           ))}
         </View>
-        <TouchableOpacity accessibilityRole="button" style={styles.button} disabled={finishing} onPress={handle_next}>
-          {finishing ? <ActivityIndicator color={theme.colors.bitcoin} /> : <Text style={styles.button_text}>
-            {index === slides.length - 1 ? 'Get started' : 'Next'}
-          </Text>}
-        </TouchableOpacity>
+        <ActionButton label={index === slides.length - 1 ? 'Get started' : 'Next'} busy={finishing} onPress={handle_next} />
       </View>
     </SafeAreaView>
   );
@@ -444,18 +441,6 @@ const get_styles = (theme: Theme, isDark: boolean) => StyleSheet.create({
   },
   dot_active: {
     backgroundColor: theme.colors.primary,
-  },
-  button: {
-    backgroundColor: theme.colors.primary,
-    borderRadius: 8,
-    paddingVertical: 16,
-    width: '100%',
-    alignItems: 'center',
-  },
-  button_text: {
-    color: theme.colors.inversePrimary,
-    fontSize: 16,
-    fontWeight: '600',
   },
 });
 

@@ -1,3 +1,4 @@
+import { ActionButton } from './ActionButton';
 import { useAppNotice } from './AppNotice';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Easing, Linking, Modal, Platform, ScrollView, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
@@ -135,9 +136,7 @@ export default function TerminalProSheet({ visible, activation, onClose, onDismi
             {confirmedKind === 'restore' ? <Text style={styles.stateText}>Your subscription has been restored.</Text> : null}
           </View> : status === 'pro' && !activating ? <View style={styles.activeState}>
             <View style={styles.activeLabel}><Feather name="check-circle" size={18} color={theme.colors.bitcoin} /><Text style={styles.activeText}>Active</Text></View>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Manage subscription" accessibilityState={{ disabled: working, busy: working }} disabled={working} onPress={() => { void manage(); }} style={styles.primaryButton}>
-              {working ? <ActivityIndicator color={theme.colors.bitcoin} /> : <Text style={styles.primaryText}>Manage subscription</Text>}
-            </TouchableOpacity>
+            <ActionButton label="Manage subscription" busy={working} onPress={manage} style={{ marginTop: 20 }} />
           </View> : null}
           <Text style={styles.sectionTitle}>{confirmed ? 'WHERE TO FIND YOUR FEATURES' : status === 'pro' ? 'INCLUDED WITH PRO' : 'PRO FEATURES'}</Text>
           <View style={styles.features}>
@@ -155,15 +154,15 @@ export default function TerminalProSheet({ visible, activation, onClose, onDismi
               {plans.map(plan => <PlanChoice key={plan.id} plan={plan} selected={selected === plan.id} disabled={working || pending} onPress={() => setSelected(plan.id)} theme={theme} styles={styles} />)}
               {selectedPlan?.trialLabel ? <Text style={styles.trial}>{selectedPlan.trialLabel}</Text> : null}
               {selectedPlan?.renewalLabel ? <Text style={styles.renewal}>{selectedPlan.trialLabel ? 'Then ' : ''}{selectedPlan.renewalLabel}</Text> : null}
-              <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Continue with ${selected === 'annual' ? 'annual' : 'monthly'} Terminal Pro`} accessibilityState={{ disabled: working || pending, busy: working && activationKind !== 'restore' }} disabled={working || pending} onPress={() => { void activate('purchase'); }} style={[styles.primaryButton, (working || pending) && styles.disabled]}>
-                {working && activationKind !== 'restore' ? <ActivityIndicator color={theme.colors.bitcoin} /> : <Text style={styles.primaryText}>Continue with {selected === 'annual' ? 'Annual' : 'Monthly'}</Text>}
-              </TouchableOpacity>
+              <ActionButton label={selected === 'annual' ? 'Continue with Annual' : 'Continue with Monthly'}
+                accessibilityLabel={`Continue with ${selected === 'annual' ? 'annual' : 'monthly'} Terminal Pro`}
+                disabled={working || pending} busy={working && activationKind !== 'restore'} onPress={() => activate('purchase')} style={{ marginTop: 20 }} />
             </> : <View style={styles.state}>
               <Text style={styles.stateText}>Store plans are unavailable right now.</Text>
               <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retry loading plans" disabled={working} onPress={() => { void loadPlans(); }} style={styles.secondaryButton}><Text style={styles.secondaryText}>Retry</Text></TouchableOpacity>
             </View>}
           </> : null}
-          {confirmed ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Continue to Terminal" accessibilityState={{ disabled: working, busy: working }} disabled={working} onPress={continueAfterActivation} style={styles.primaryButton}><Text style={styles.primaryText}>Continue</Text></TouchableOpacity> : null}
+          {confirmed ? <ActionButton label="Continue" accessibilityLabel="Continue to Terminal" busy={working} onPress={continueAfterActivation} style={{ marginTop: 20 }} /> : null}
           {pending ? <Text style={styles.stateText}>Awaiting store approval. Pro unlocks when payment is confirmed.</Text> : null}
           {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
           {status !== 'pro' ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Restore purchases" accessibilityState={{ disabled: working, busy: activationKind === 'restore' }} disabled={working} onPress={() => { void activate('restore'); }} style={styles.restore}><Text style={[styles.restoreText, activationKind === 'restore' && styles.hiddenActionLabel]}>Restore purchases</Text>{activationKind === 'restore' ? <ActivityIndicator accessibilityLabel="Restoring purchases" color={theme.colors.bitcoin} style={styles.restoreSpinner} /> : null}</TouchableOpacity> : null}
@@ -249,9 +248,6 @@ const makeStyles = (theme: Theme) => StyleSheet.create({
   planPrice: { color: theme.colors.primary, fontFamily: 'SpaceMono-Bold', fontSize: 16 },
   renewal: { color: theme.colors.muted, fontSize: 10, lineHeight: 16, marginTop: 9 },
   trial: { color: theme.colors.primary, fontSize: 12, marginTop: 7 },
-  primaryButton: { minHeight: 50, borderRadius: 8, backgroundColor: theme.colors.primary, alignItems: 'center', justifyContent: 'center', marginTop: 20, paddingHorizontal: 12 },
-  primaryText: { color: theme.colors.inversePrimary, fontFamily: 'SpaceMono-Bold', fontSize: 14 },
-  disabled: { opacity: 0.55 },
   secondaryButton: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: 8, paddingHorizontal: 20, paddingVertical: 10 },
   secondaryText: { color: theme.colors.primary, fontSize: 12 },
   error: { color: theme.colors.error, textAlign: 'center', fontSize: 11, marginTop: 12 },

@@ -1,6 +1,7 @@
+import { ActionButton } from '../components/ActionButton';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Keyboard, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Keyboard, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
@@ -92,9 +93,8 @@ export default function TerminalBackupScreen({ walletId, network, onClose }: Pro
     finally { previewRef.current = null; if (mounted.current) setPreview(null); }
     if (isCurrent()) { clearFile(); onClose(); }
   });
-  const action = (label: string, disabled: boolean, onPress: () => void, secondary = false) => <TouchableOpacity accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: disabled || busy, busy }} disabled={disabled || busy} onPress={onPress} style={[styles.button, secondary && styles.secondary, (disabled || (busy && secondary)) && styles.disabled]}>
-    {busy && !secondary ? <ActivityIndicator size="small" color={theme.colors.bitcoin} /> : <Text style={[styles.buttonText, secondary && styles.secondaryText]}>{label}</Text>}
-  </TouchableOpacity>;
+  const action = (label: string, disabled: boolean, onPress: () => void, secondary = false) => <ActionButton label={label} secondary={secondary} disabled={disabled || busy}
+    busy={busy && !secondary} onPress={onPress} style={{ marginBottom: 16 }} />;
   return <View style={{ flex: 1 }}><View style={styles.root}>
     <TerminalSheetHeader title="Backup" closeLabel="Close terminal backup" disabled={busy} onClose={() => { if (!busyRef.current) onClose(); }} />
     {!owner ? <Text style={styles.note}>Owner access is required.</Text> : <ScrollView style={styles.scroll} contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 28 }]}>
@@ -131,8 +131,6 @@ function makeStyles(colors: { background: string; primary: string; muted: string
     tabText: { color: colors.muted, fontSize: 14, fontFamily: 'SpaceMono-Bold' }, selectedText: { color: colors.primary },
     note: { color: colors.muted, fontSize: 12, lineHeight: 19, marginBottom: 24 }, field: { marginBottom: 20 }, label: { color: colors.muted, fontSize: 13, marginBottom: 8 },
     input: { backgroundColor: colors.surface, color: colors.primary, borderRadius: 12, padding: 14, fontSize: 16 },
-    button: { minHeight: 52, borderRadius: 12, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', padding: 14, marginBottom: 16 },
-    buttonText: { fontSize: 16, fontFamily: 'SpaceMono-Bold', color: colors.background }, secondary: { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.border }, secondaryText: { color: colors.primary }, disabled: { opacity: 0.45 },
     fileName: { fontSize: 12, lineHeight: 18, color: colors.muted, marginBottom: 20 }, summary: { backgroundColor: colors.surface, borderRadius: 12, padding: 16, marginBottom: 20 }, date: { color: colors.muted, fontSize: 12, marginBottom: 8 }, summaryText: { color: colors.primary, fontSize: 15, fontFamily: 'SpaceMono-Bold' }, error: { color: colors.muted, fontSize: 12, lineHeight: 19 },
   });
 }

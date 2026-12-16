@@ -1,5 +1,6 @@
+import { ActionButton } from '../components/ActionButton';
 import React, { useEffect, useRef, useMemo } from 'react';
-import { View, StyleSheet, TouchableOpacity, Animated, InteractionManager, Dimensions, Easing } from 'react-native';
+import { View, StyleSheet, Animated, InteractionManager, Dimensions, Easing } from 'react-native';
 import { Text } from '../components/StyledText';
 import { Feather } from '@expo/vector-icons';
 import { useNavigation, useRoute, RouteProp, CommonActions } from '@react-navigation/native';
@@ -154,16 +155,9 @@ const TransactionSuccessScreen = () => {
             >
 
                 {(txId || transaction) && (
-                    <TouchableOpacity
-                        style={styles.detailsButton}
-                        onPress={handleDetails}
-                    >
-                        <Text style={styles.buttonText}>Transaction details</Text>
-                    </TouchableOpacity>
+                    <ActionButton secondary label="Transaction details" onPress={handleDetails} />
                 )}
-                <TouchableOpacity style={styles.doneButton} onPress={handleDone}>
-                    <Text style={styles.doneButtonText}>Done</Text>
-                </TouchableOpacity>
+                <ActionButton label="Done" onPress={handleDone} />
             </Animated.View>
         </View>
     );
@@ -224,35 +218,6 @@ const getStyles = (theme: any) => StyleSheet.create({
         paddingTop: 8,
         gap: 12,
         backgroundColor: theme.colors.background,
-    },
-    detailsButton: {
-        flexDirection: 'row',
-        backgroundColor: theme.colors.background,
-        paddingVertical: 16,
-        borderRadius: theme.LAYOUT.radius,
-        alignItems: 'center',
-        justifyContent: 'center',
-        minHeight: 56,
-        borderWidth: 1,
-        borderColor: theme.colors.primary,
-    },
-    doneButton: {
-        backgroundColor: theme.colors.primary,
-        paddingVertical: 16,
-        borderRadius: theme.LAYOUT.radius,
-        alignItems: 'center',
-        justifyContent: 'center',
-        minHeight: 56,
-    },
-    buttonText: {
-        color: theme.colors.primary,
-        fontSize: 16,
-        fontFamily: 'SpaceMono-Bold',
-    },
-    doneButtonText: {
-        color: theme.colors.inversePrimary,
-        fontSize: 16,
-        fontFamily: 'SpaceMono-Bold',
     },
 });
 

@@ -1,5 +1,6 @@
+import { ActionButton } from '../components/ActionButton';
 import React, { useMemo } from 'react';
-import { View, StyleSheet, TouchableOpacity, SafeAreaView } from 'react-native';
+import { View, StyleSheet, SafeAreaView } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../types';
@@ -28,9 +29,7 @@ const OnboardingWelcomeScreen = () => {
           <Text style={styles.welcomeText}>
             That's <Text style={styles.orangeSymbol}>Bitcoin</Text>
           </Text>
-          <TouchableOpacity accessibilityRole="button" style={styles.button} onPress={handleNext}>
-            <Text style={styles.buttonText}>Continue</Text>
-          </TouchableOpacity>
+          <ActionButton label="Continue" onPress={handleNext} style={{ marginBottom: 20 }} />
         </View>
       </View>
     </SafeAreaView>
@@ -74,19 +73,6 @@ const getStyles = (theme: Theme) => StyleSheet.create({
   orangeSymbol: {
     color: theme.colors.bitcoin, 
     fontWeight: 'bold',
-  },
-  button: {
-    backgroundColor: theme.colors.primary, 
-    borderRadius: 8,
-    paddingVertical: 16,
-    width: '100%',
-    alignItems: 'center',
-    marginBottom: 20,
-  },
-  buttonText: {
-    color: theme.colors.inversePrimary, 
-    fontSize: 16,
-    fontWeight: '600',
   },
 });
 export default OnboardingWelcomeScreen;

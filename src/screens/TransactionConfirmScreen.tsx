@@ -1,7 +1,8 @@
 import { calculateTransactionMetrics } from '../services/bitcoin';
 import React, { useState, useEffect, useMemo } from 'react';
-import { View, StyleSheet, TouchableOpacity, ActivityIndicator, TextInput, ScrollView, Alert } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, TextInput, ScrollView, Alert } from 'react-native';
 import { Text } from '../components/StyledText';
+import { ActionButton } from '../components/ActionButton';
 import { Feather } from '@expo/vector-icons';
 import { useRoute, RouteProp } from '@react-navigation/native';
 import { RootStackParamList } from '../types';
@@ -287,20 +288,8 @@ const TransactionConfirmScreen = () => {
                     <Text style={styles.totalValue}>{totalInBtc.toFixed(8)} <Text style={styles.orangeSymbol}>₿</Text></Text>
                 </View>
             </View>
-            <TouchableOpacity
-                style={[styles.confirmButton, disabled && styles.buttonDisabled]}
-                onPress={handle_sign_and_send}
-                disabled={disabled}
-            >
-                {loading || isSubmitting ? (
-                    <ActivityIndicator color={theme.colors.bitcoin} />
-                ) : (
-                    <View style={styles.buttonContentRowCentered}>
-                        <Feather name="arrow-up-circle" size={18} color={theme.colors.inversePrimary} />
-                        <Text style={styles.buttonText}>Sign and send</Text>
-                    </View>
-                )}
-            </TouchableOpacity>
+            <ActionButton label="Sign and send" icon="arrow-up-circle" onPress={handle_sign_and_send}
+                busy={loading || isSubmitting} disabled={disabled} style={{ marginTop: 24, marginBottom: 128 }} />
         </ScrollView>
     );
 };
@@ -498,29 +487,5 @@ const getStyles = (theme: Theme) => StyleSheet.create({
     orangeSymbol: {
         color: theme.colors.bitcoin,
     },
-    confirmButton: {
-        backgroundColor: theme.colors.primary,
-        paddingVertical: 16,
-        borderRadius: 8,
-        alignItems: 'center',
-        justifyContent: 'center',
-        minHeight: 56,
-        marginTop: 24,
-        marginBottom: 128,
-    },
-    buttonDisabled: {
-        opacity: 0.5,
-    },
-    buttonText: {
-        color: theme.colors.inversePrimary,
-        fontSize: 16,
-        fontWeight: '600',
-    },
-    buttonContentRowCentered: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 8,
-    }
 });
 export default TransactionConfirmScreen;

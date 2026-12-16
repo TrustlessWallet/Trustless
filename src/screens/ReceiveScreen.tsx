@@ -1,3 +1,5 @@
+import { ActionButton } from '../components/ActionButton';
+import { FieldError } from '../components/FieldError';
 import { RECEIVE_GAP_LIMIT } from '../constants/wallet';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -431,13 +433,7 @@ const ReceiveScreen = () => {
                 }
               />
 
-              <TouchableOpacity
-                style={[styles.modalButtonPrimary, !isAmountValid && styles.modalButtonDisabled]}
-                onPress={handleSaveAmount}
-                disabled={!isAmountValid}
-              >
-                <Text style={styles.modalButtonTextPrimary}>Save amount</Text>
-              </TouchableOpacity>
+              <ActionButton label="Save amount" onPress={handleSaveAmount} disabled={!isAmountValid} style={{ marginTop: 16 }} />
             </Pressable>
           </KeyboardAvoidingView>
         </Pressable>
@@ -476,20 +472,9 @@ const ReceiveScreen = () => {
                 }
               />
 
-              {addressError ? <Text accessibilityRole="alert" style={{ color: theme.colors.error, fontSize: 13, marginTop: 8 }}>{addressError}</Text> : null}
-              <TouchableOpacity
-                style={[styles.modalButtonPrimary, (isRegisteringAddress || !isAddressValid) && styles.modalButtonDisabled]}
-                onPress={handleRegisterAddress}
-                disabled={isRegisteringAddress || !isAddressValid}
-              >
-                {isRegisteringAddress ? (
-                  <ActivityIndicator color={theme.colors.bitcoin} />
-                ) : (
-                  <Text style={styles.modalButtonTextPrimary}>
-                    {lightningAddress ? 'Update address' : 'Claim address'}
-                  </Text>
-                )}
-              </TouchableOpacity>
+              {addressError ? <FieldError message={addressError} /> : null}
+              <ActionButton label={lightningAddress ? 'Update address' : 'Claim address'} onPress={handleRegisterAddress}
+                disabled={!isAddressValid} busy={isRegisteringAddress} style={{ marginTop: 16 }} />
             </Pressable>
           </KeyboardAvoidingView>
         </Pressable>
@@ -682,7 +667,7 @@ const ReceiveScreen = () => {
                           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16, height: '100%', width: '100%' }}>
                             {lightningAddress ? (
                               <Text style={{ fontSize: 14, fontWeight: 'bold' }} numberOfLines={1} ellipsizeMode="middle">
-                                <Text style={{ color: theme.colors.bitcoin }}>{lightningAddress.split('@')[0]}</Text>
+                                <Text style={{ color: theme.colors.primary, fontWeight: '700' }}>{lightningAddress.split('@')[0]}</Text>
                                 <Text style={{ color: theme.colors.primary }}>@{lightningAddress.split('@').slice(1).join('@')}</Text>
                               </Text>
                             ) : (
@@ -715,7 +700,7 @@ const ReceiveScreen = () => {
                         >
                           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16, height: '100%', width: '100%' }}>
                             <Text style={{ fontSize: 14, fontWeight: 'bold' }} numberOfLines={1} ellipsizeMode="middle">
-                              <Text style={{ color: theme.colors.bitcoin }}>{appliedAmountSats.toLocaleString()}</Text>
+                              <Text style={{ color: theme.colors.primary, fontWeight: '700' }}>{appliedAmountSats.toLocaleString()}</Text>
                               <Text style={{ color: theme.colors.primary }}> sats</Text>
                             </Text>
                             <Pressable hitSlop={8} accessibilityRole="button" accessibilityLabel="Remove request amount" onPress={handleDiscardAmount}>
@@ -973,23 +958,6 @@ const getStyles = (theme: Theme, isDark: boolean) => StyleSheet.create({
     fontSize: 16,
     fontWeight: 'bold',
     color: theme.colors.primary,
-  },
-  modalButtonPrimary: {
-    backgroundColor: theme.colors.primary,
-    height: 52,
-    borderRadius: 8,
-    marginTop: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  modalButtonDisabled: {
-    opacity: 0.4,
-  },
-  modalButtonTextPrimary: {
-    color: theme.colors.inversePrimary,
-    fontSize: 16,
-    fontWeight: '600',
   },
   currencyLabel: {
     fontSize: 16,
