@@ -2,7 +2,9 @@ import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { View, StyleSheet, Alert, TouchableOpacity, Animated } from 'react-native';
 import { Text } from '../components/StyledText';
-import { CameraView, useCameraPermissions } from 'expo-camera';
+import { Psbt } from 'bitcoinjs-lib';
+import { useScannerAccess } from '../hooks/useScannerAccess';
+import { CameraView } from 'expo-camera';
 import { useNavigation, useRoute, RouteProp, useIsFocused } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types';
@@ -28,19 +30,27 @@ const ImportPSBTScreen = () => {
 
     const { triggerRefresh } = useWallet();
 
-    const [permission, requestPermission] = useCameraPermissions();
+    const { permission, ask, busy, action, error } = useScannerAccess();
     const [scanned, setScanned] = useState(false);
-    const [decoder] = useState(() => new URDecoder());
+    const [decoder, setDecoder] = useState(() => new URDecoder());
+    const accepted = useRef(false);
+    const rejected = useRef<{ data: string; until: number } | null>(null);
     const [progress, setProgress] = useState(0);
 
     const progressAnim = useRef(new Animated.Value(0)).current;
     const revealAnim = useRef(new Animated.Value(0)).current;
 
+    const resetScanner = () => {
+        accepted.current = false;
+        setDecoder(new URDecoder());
+        setProgress(0);
+        setScanned(false);
+    };
+
     useEffect(() => {
-        if (!permission?.granted && permission?.canAskAgain) {
-            requestPermission();
-        }
-    }, [permission, requestPermission]);
+        rejected.current = null;
+        if (isFocused && accepted.current) resetScanner();
+    }, [isFocused]);
 
     useEffect(() => {
         if (progress > 0 && progress < 1) {
@@ -67,7 +77,17 @@ const ImportPSBTScreen = () => {
     }, [progress, progressAnim]);
 
     const handleBarCodeScanned = ({ data }: { data: string }) => {
-        if (scanned) return;
+        if (!isFocused || accepted.current || !data.trim()) return;
+        // A camera reports the same code every frame. Avoid replaying an
+        // error animation or announcement while the user moves the phone.
+        const now = Date.now();
+        if (rejected.current?.data === data && now < rejected.current.until) return;
+        const reject = (message: string) => {
+            const until = rejected.current?.until ?? 0;
+            if (now >= until) appNotice.show(message);
+            rejected.current = { data, until: now >= until ? now + 6500 : until };
+            resetScanner();
+        };
         try {
             let psbtBase64 = '';
             if (data.toLowerCase().startsWith('ur:')) {
@@ -75,24 +95,40 @@ const ImportPSBTScreen = () => {
                 setProgress(decoder.getProgress());
                 if (decoder.isComplete()) {
                     if (decoder.isSuccess()) {
-                        setScanned(true);
                         const ur = decoder.resultUR();
                         const decodedBuffer = ur.decodeCBOR();
                         psbtBase64 = Buffer.from(decodedBuffer).toString('base64');
                     } else {
-                        appNotice.show("Couldn’t read this animated QR. Scan it again.");
-                        setScanned(false);
+                        reject("Couldn’t read this animated QR. Scan it again.");
                         return;
                     }
                 } else {
                     return;
                 }
             } else {
-                setScanned(true);
-                psbtBase64 = data;
+                psbtBase64 = data.trim();
             }
 
             if (psbtBase64) {
+                const signed = Psbt.fromBase64(psbtBase64);
+                if (!signed.inputCount || signed.data.inputs.some(input =>
+                    !input.partialSig?.length && !input.finalScriptWitness && !input.finalScriptSig &&
+                    !input.tapKeySig && !input.tapScriptSig?.length)) {
+                    reject('This transaction still needs a signature.');
+                    return;
+                }
+                // Compare against the actual exported transaction before showing
+                // the review screen. Finalization still happens after approval.
+                try {
+                    Psbt.fromBase64(route.params.unsignedPsbtBase64).combine(signed);
+                } catch {
+                    reject('Scan the signed transaction for this payment.');
+                    return;
+                }
+                rejected.current = null;
+                appNotice.dismiss();
+                accepted.current = true;
+                setScanned(true);
                 const { recipientAddress, amount, unit, fee, utxos, unsignedPsbtBase64 } = route.params;
 
                 navigation.navigate('TransactionConfirm', {
@@ -132,25 +168,22 @@ const ImportPSBTScreen = () => {
                         } catch (error) {
                             console.error(error);
                             Alert.alert('Broadcast Error', error instanceof Error ? error.message : 'Failed to finalize and broadcast the transaction.');
-                            setScanned(false);
                         }
                     }
                 });
             }
-        } catch (e) {
-            if (!data.toLowerCase().startsWith('ur:')) {
-                appNotice.show("This QR code isn’t a PSBT. Scan a signed transaction QR.");
-                setScanned(false);
-            }
+        } catch {
+            reject('Couldn’t read this QR code. Scan a signed transaction.');
         }
     };
 
+    if (!permission) return <View style={styles.centered}><Text>Checking camera access…</Text></View>;
     if (!permission?.granted) {
         return (
             <View style={{ flex: 1 }}><View style={styles.centered}>
-                <Text style={{ color: theme.colors.primary }}>Camera permission is required.</Text>
-                <TouchableOpacity onPress={requestPermission} style={styles.permissionButton}>
-                    <Text style={{ color: theme.colors.inversePrimary }}>Grant Permission</Text>
+                <Text style={{ color: theme.colors.primary }}>{error || 'Allow camera access to scan a signed transaction.'}</Text>
+                <TouchableOpacity accessibilityRole="button" disabled={busy} onPress={ask} style={styles.permissionButton}>
+                    <Text style={{ color: theme.colors.inversePrimary }}>{action}</Text>
                 </TouchableOpacity>
             </View>{appNotice.pill}</View>
         );

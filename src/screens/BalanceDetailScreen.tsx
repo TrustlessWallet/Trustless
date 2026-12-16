@@ -21,7 +21,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import { Theme } from '../constants/theme';
 import { EXPLORER_UI_URL, COIN_TYPE } from '../constants/network';
 import { formatBitcoinAddressShort } from '../constants/format';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useBalanceVisibility } from '../hooks/useBalanceVisibility';
 import { useKeyboardScroll } from '../hooks/useKeyboardScroll';
 import GlassIconButton from '../components/GlassIconButton';
 import { useWalletUTXOs, getWalletUtxoQueryAddresses } from '../hooks/useBalance';
@@ -30,7 +30,6 @@ import { useWalletUTXOs, getWalletUtxoQueryAddresses } from '../hooks/useBalance
 type RoutePropType = RouteProp<RootStackParamList, 'BalanceDetail'>;
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'BalanceDetail'>;
 
-const HIDE_WALLET_BALANCE_KEY = '@hideWalletBalance';
 const formatBtc = (sats: number) => (sats / 100000000).toFixed(8);
 
 const BalanceDetailScreen = () => {
@@ -48,6 +47,7 @@ const BalanceDetailScreen = () => {
 
   const {
     data: utxos = [],
+    isError: coinsUnavailable,
     isLoading: isLoadingUtxos,
     refetch: refetchUtxos,
   } = useWalletUTXOs(activeWallet?.id, queryAddresses);
@@ -60,7 +60,7 @@ const BalanceDetailScreen = () => {
 
   const { theme, isDark } = useTheme();
   const styles = useMemo(() => getStyles(theme, isDark), [theme, isDark]);
-  const [hideBalance, setHideBalance] = useState(false);
+  const hideBalance = useBalanceVisibility(isFocused);
 
   const [editingUtxoKey, setEditingUtxoKey] = useState<string | null>(null);
   const [editingLabel, setEditingLabel] = useState('');
@@ -77,15 +77,6 @@ const BalanceDetailScreen = () => {
     [utxos]
   );
 
-  useEffect(() => {
-    const loadPreference = async () => {
-      const savedPref = await AsyncStorage.getItem(HIDE_WALLET_BALANCE_KEY);
-      setHideBalance(savedPref === 'true');
-    };
-    if (isFocused) {
-      loadPreference();
-    }
-  }, [isFocused]);
 
   useEffect(() => {
     navigation.setOptions({
@@ -146,7 +137,8 @@ const BalanceDetailScreen = () => {
     Keyboard.dismiss();
 
     if (labelToSave.length > 0) {
-      await updateUtxoLabel(txid, vout, labelToSave);
+      try { await updateUtxoLabel(txid, vout, labelToSave); }
+      catch { appNotice.show('Couldn’t save the coin label. Try again.'); }
     }
   };
 
@@ -211,7 +203,7 @@ const BalanceDetailScreen = () => {
               <>{formatBtc(item.value)} <Text style={styles.orangeSymbol}>₿</Text></>
             )}
           </Text>
-          <TouchableOpacity onPress={() => handleOpenExplorer(item.txid)}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="View transaction in block explorer" onPress={() => handleOpenExplorer(item.txid)}>
             <Feather name="external-link" size={20} color={theme.colors.primary} />
           </TouchableOpacity>
         </View>
@@ -239,7 +231,12 @@ const BalanceDetailScreen = () => {
             animated: true
           });
         }}
-        ListEmptyComponent={
+        ListHeaderComponent={coinsUnavailable ? (
+          <TouchableOpacity accessibilityRole="button" onPress={() => void refetchUtxos()}>
+            <Text style={styles.emptyText}>{utxos.length ? 'Showing saved coins.' : 'Coins unavailable.'} Tap to retry.</Text>
+          </TouchableOpacity>
+        ) : null}
+        ListEmptyComponent={coinsUnavailable ? null :
           <View style={styles.centered}>
             {isLoadingUtxos ? (
               <ActivityIndicator size="large" color={theme.colors.bitcoin} />

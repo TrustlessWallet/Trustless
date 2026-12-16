@@ -18,7 +18,7 @@ import { useWalletUTXOs, getWalletUtxoQueryAddresses } from '../hooks/useBalance
 import { Feather } from '@expo/vector-icons';
 import { useTheme } from '../contexts/ThemeContext';
 import { Theme } from '../constants/theme';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useBalanceVisibility } from '../hooks/useBalanceVisibility';
 import { AddressText } from '../components/AddressText';
 import { useKeyboardScroll } from '../hooks/useKeyboardScroll';
 import * as Clipboard from 'expo-clipboard';
@@ -30,7 +30,6 @@ type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'Send'>;
 type SendScreenRouteProp = RouteProp<RootStackParamList, 'Send'>;
 type Unit = 'BTC' | 'sats';
 
-const HIDE_WALLET_BALANCE_KEY = '@hideWalletBalance';
 
 const selectUtxosForAmount = (utxos: UTXO[], targetAmount: number, feeRate: number = 4) => {
     const sortedUtxos = [...utxos].sort((a, b) => b.value - a.value);
@@ -161,7 +160,7 @@ const SendScreen = () => {
 
     const paymentInFlight = React.useRef(false);
     const [loading, setLoading] = useState(false);
-    const [hideBalance, setHideBalance] = useState(false);
+    const hideBalance = useBalanceVisibility(isFocused);
 
     const { theme, isDark } = useTheme();
     const styles = useMemo(() => getStyles(theme, isDark), [theme, isDark]);
@@ -356,18 +355,17 @@ const SendScreen = () => {
     );
 
     const {
-        data: utxos = [],
+        data: coins,
+        isError: coinsUnavailable,
         refetch: refetchUtxos,
     } = useWalletUTXOs(activeWallet?.id, queryAddresses);
 
-    // Refines the instant context balance once real UTXOs are available
-    // (needed anyway for coin selection at send time). Runs quietly — no
-    // loading state, since `balance` already shows a correct number.
+    const utxos = coins ?? [];
     useEffect(() => {
-        if (utxos.length > 0) {
-            setBalance(utxos.reduce((sum, u) => sum + u.value, 0));
-        }
-    }, [utxos]);
+        if (coins) setBalance(coins.reduce((sum, u) => sum + u.value, 0));
+    }, [coins, contextBalance]);
+
+    useEffect(() => { setSelectedUtxos(null); }, [activeWallet?.id]);
 
     useEffect(() => {
         if (isFocused && queryAddresses.length > 0) {
@@ -397,15 +395,6 @@ const SendScreen = () => {
         return () => { isMounted = false; };
     }, [mode]);
 
-    useEffect(() => {
-        const loadPreference = async () => {
-            const savedPref = await AsyncStorage.getItem(HIDE_WALLET_BALANCE_KEY);
-            setHideBalance(savedPref === 'true');
-        };
-        if (isFocused) {
-            loadPreference();
-        }
-    }, [isFocused]);
 
     const handleTransaction = async (finalFeeRate: number, utxosToUse: UTXO[]) => {
         setLoading(true);
@@ -456,6 +445,11 @@ const SendScreen = () => {
 
     const handleConfirmPress = async () => {
     appNotice.dismiss();
+        if (coinsUnavailable || !coins) {
+            appNotice.show('Waiting for spendable coins. Check your connection and try again.');
+            void refetchUtxos();
+            return;
+        }
         const trimmedRecipient = recipientAddress.trim();
         if (!validateBitcoinAddress(trimmedRecipient)) {
             Alert.alert('Invalid address', 'Please enter a valid bitcoin address.');
@@ -501,7 +495,12 @@ const SendScreen = () => {
             }
 
             if (selectedUtxos && selectedUtxos.length > 0) {
-                utxosForTx = selectedUtxos;
+                utxosForTx = coins.filter(coin => selectedUtxos.some(pick => pick.txid === coin.txid && pick.vout === coin.vout));
+                if (utxosForTx.length !== selectedUtxos.length) {
+                    setLoading(false);
+                    appNotice.show('Your selected coins changed. Review coin control before sending.');
+                    return;
+                }
             } else {
                 let candidateUtxos = utxos;
                 const autoSelected = selectUtxosForAmount(candidateUtxos, amountSatoshis, rate);

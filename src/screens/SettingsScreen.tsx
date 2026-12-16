@@ -123,7 +123,6 @@ const SettingsScreen = () => {
 
   useEffect(() => {
     const load_settings = async () => {
-      check_biometric_status();
       const saved_lock_time = await AsyncStorage.getItem(AUTO_LOCK_TIME_KEY);
       if (saved_lock_time !== null) {
         const index = auto_lock_options.findIndex(opt => opt.toString() === saved_lock_time);
@@ -143,6 +142,7 @@ const SettingsScreen = () => {
       const saved_tap_limit = await AsyncStorage.getItem(TAP_TO_PAY_LIMIT_KEY);
       if (saved_tap_limit) {
         const clamped = Math.max(TAP_TO_PAY_MIN, Math.min(TAP_TO_PAY_MAX, parseInt(saved_tap_limit, 10) || 0));
+        tapLimit.current = persistedLimit.current = clamped.toString();
         set_tap_to_pay_limit(clamped.toString());
       }
 
@@ -161,12 +161,12 @@ const SettingsScreen = () => {
 
       set_active_host(getActiveHostName());
     };
-    load_settings();
+    void load_settings().catch(() => appNotice.show('Couldn’t load settings. Reopen this screen to try again.'));
   }, []);
 
   useEffect(() => {
     if (is_focused) {
-      check_biometric_status();
+      void check_biometric_status().catch(() => appNotice.show('Couldn’t load biometric settings.'));
       set_active_host(getActiveHostName());
     }
   }, [is_focused, check_biometric_status]);
@@ -287,32 +287,34 @@ const SettingsScreen = () => {
       ? (auto_lock_time_index + 1) % auto_lock_options.length
       : (auto_lock_time_index - 1 + auto_lock_options.length) % auto_lock_options.length;
 
-    set_auto_lock_time_index(new_index);
-    await AsyncStorage.setItem(AUTO_LOCK_TIME_KEY, auto_lock_options[new_index].toString());
-    await AsyncStorage.setItem('@lastActiveTime', Date.now().toString());
+    try {
+      await AsyncStorage.multiSet([[AUTO_LOCK_TIME_KEY, auto_lock_options[new_index].toString()], ['@lastActiveTime', Date.now().toString()]]);
+      set_auto_lock_time_index(new_index);
+    } catch { appNotice.show('Couldn’t save the auto-lock interval. Try again.'); }
   };
 
   const toggle_hide_wallet_balance = async () => {
     const new_value = !hide_wallet_balance;
-    set_hide_wallet_balance(new_value);
-    await AsyncStorage.setItem(HIDE_WALLET_BALANCE_KEY, new_value.toString());
+    try {
+      await AsyncStorage.setItem(HIDE_WALLET_BALANCE_KEY, String(new_value));
+      set_hide_wallet_balance(new_value);
+    } catch { appNotice.show('Couldn’t save this setting. Try again.'); }
   };
 
   const toggle_tx_confirm = async () => {
     const new_value = !is_tx_confirm_enabled;
-    await set_tx_biometrics_enabled(new_value);
-    // Re-derive from is_tx_biometrics_enabled() rather than trusting the
-    // optimistic flip above, so this switch always reflects the same
-    // master-gated logic that authenticate_transaction_action() enforces
-    // - not just what was written to the sub-setting key in isolation.
-    const tx_biometrics = await is_tx_biometrics_enabled();
-    set_is_tx_confirm_enabled(tx_biometrics);
+    try {
+      await set_tx_biometrics_enabled(new_value);
+      set_is_tx_confirm_enabled(await is_tx_biometrics_enabled());
+    } catch { appNotice.show('Couldn’t save transaction confirmation settings.'); }
   };
 
   const toggle_default_wallet_mode = async () => {
     const new_mode = default_wallet_mode === 'On-chain' ? 'Lightning' : 'On-chain';
-    set_default_wallet_mode(new_mode);
-    await AsyncStorage.setItem(DEFAULT_WALLET_MODE_KEY, new_mode);
+    try {
+      await AsyncStorage.setItem(DEFAULT_WALLET_MODE_KEY, String(new_mode));
+      set_default_wallet_mode(new_mode);
+    } catch { appNotice.show('Couldn’t save this setting. Try again.'); }
   };
 
   const toggle_show_terminal = async () => {
@@ -324,19 +326,28 @@ const SettingsScreen = () => {
     }
   };
 
-  // Single-step change. Reads the latest value via functional update so
-  // rapid repeated calls (from press-and-hold) always clamp correctly
-  // instead of racing against a stale closure of tap_to_pay_limit.
+  const tapLimit = useRef(tap_to_pay_limit);
+  const persistedLimit = useRef(tap_to_pay_limit);
+  const limitWrites = useRef(Promise.resolve());
   const step_tap_to_pay_limit = useCallback((direction: 'next' | 'prev') => {
-    set_tap_to_pay_limit(prev => {
-      const current = parseInt(prev, 10) || 0;
-      const raw = current + (direction === 'next' ? TAP_TO_PAY_STEP : -TAP_TO_PAY_STEP);
-      const clamped = Math.max(TAP_TO_PAY_MIN, Math.min(TAP_TO_PAY_MAX, raw));
-      const next_str = clamped.toString();
-      AsyncStorage.setItem(TAP_TO_PAY_LIMIT_KEY, next_str);
-      return next_str;
+    const raw = Number(tapLimit.current) + (direction === 'next' ? TAP_TO_PAY_STEP : -TAP_TO_PAY_STEP);
+    const next = String(Math.max(TAP_TO_PAY_MIN, Math.min(TAP_TO_PAY_MAX, raw)));
+    if (tapLimit.current === next) return;
+    tapLimit.current = next;
+    set_tap_to_pay_limit(next);
+    limitWrites.current = limitWrites.current.then(async () => {
+      if (tapLimit.current !== next) return;
+      try {
+        await AsyncStorage.setItem(TAP_TO_PAY_LIMIT_KEY, next);
+        persistedLimit.current = next;
+      } catch {
+        if (tapLimit.current !== next) return;
+        tapLimit.current = persistedLimit.current;
+        set_tap_to_pay_limit(persistedLimit.current);
+        appNotice.show('Couldn’t save the tap-to-pay limit.');
+      }
     });
-  }, []);
+  }, [appNotice.show]);
 
   const stop_tap_limit_hold = useCallback(() => {
     if (tap_step_timeout_ref.current) {
@@ -378,6 +389,10 @@ const SettingsScreen = () => {
     }, HOLD_ACCELERATE_DELAY_MS);
   }, [step_tap_to_pay_limit, stop_tap_limit_hold]);
 
+  useEffect(() => {
+    if (!is_focused) stop_tap_limit_hold();
+  }, [is_focused, stop_tap_limit_hold]);
+
   const handle_network_change = async () => {
     const new_network = IS_TESTNET ? 'mainnet' : 'testnet';
     const new_network_name = IS_TESTNET ? 'Mainnet' : 'Testnet';
@@ -390,7 +405,12 @@ const SettingsScreen = () => {
         {
           text: "Switch",
           onPress: async () => {
-            await AsyncStorage.setItem(NETWORK_PREF_KEY, new_network);
+            try {
+              await AsyncStorage.setItem(NETWORK_PREF_KEY, new_network);
+            } catch {
+              appNotice.show('Couldn’t save the network choice. Try again.');
+              return;
+            }
             resetActiveConnection();
 
             setNetwork(new_network);
@@ -400,21 +420,30 @@ const SettingsScreen = () => {
     );
   };
 
+  const savingNode = useRef(false);
   const handle_save_node_url = async () => {
+    if (savingNode.current) return;
+    savingNode.current = true;
+    try {
+      await saveNode();
+    } catch {
+      set_connection_status('failed');
+      appNotice.show('Couldn’t update node settings. Try again.');
+    } finally { savingNode.current = false; }
+  };
+
+  const saveNode = async () => {
     appNotice.dismiss();
     const trimmed = custom_node_url.trim().replace(/^https?:\/\//, '');
 
     if (trimmed.length === 0) {
-      await AsyncStorage.removeItem(PUBLIC_FALLBACK_KEY);
+      await AsyncStorage.multiRemove([PUBLIC_FALLBACK_KEY, CUSTOM_NODE_URL_KEY, '@customElectrumNode', ALLOW_SELF_SIGNED_KEY]);
       setPublicFallback(false);
-      await AsyncStorage.removeItem(CUSTOM_NODE_URL_KEY);
-      await AsyncStorage.removeItem('@customElectrumNode');
-      await AsyncStorage.removeItem(ALLOW_SELF_SIGNED_KEY);
       set_connection_status('idle');
       set_is_editing_node(false);
       resetActiveConnection();
       triggerRefresh();
-      setTimeout(() => set_active_host(getActiveHostName()), 1500);
+      set_active_host(getActiveHostName());
       appNotice.show("Custom node removed. Using the default providers.");
       return;
     }
@@ -604,6 +633,7 @@ const SettingsScreen = () => {
               <Text style={styles.row_label}>Tap-to-pay limit</Text>
               <View style={styles.switcher}>
                 <TouchableOpacity
+                  accessibilityRole="button" accessibilityLabel="Decrease tap-to-pay limit" onAccessibilityTap={() => step_tap_to_pay_limit('prev')}
                   onPressIn={() => start_tap_limit_hold('prev')}
                   onPressOut={stop_tap_limit_hold}
                   disabled={parseInt(tap_to_pay_limit, 10) <= TAP_TO_PAY_MIN}
@@ -621,6 +651,7 @@ const SettingsScreen = () => {
                 </Text>
 
                 <TouchableOpacity
+                  accessibilityRole="button" accessibilityLabel="Increase tap-to-pay limit" onAccessibilityTap={() => step_tap_to_pay_limit('next')}
                   onPressIn={() => start_tap_limit_hold('next')}
                   onPressOut={stop_tap_limit_hold}
                   disabled={parseInt(tap_to_pay_limit, 10) >= TAP_TO_PAY_MAX}
@@ -771,11 +802,11 @@ const SettingsScreen = () => {
               <View style={styles.row}>
                 <Text style={styles.row_label}>Auto Lock</Text>
                 <View style={styles.switcher}>
-                  <TouchableOpacity onPress={() => handle_auto_lock_change('prev')}>
+                  <TouchableOpacity accessibilityRole="button" accessibilityLabel="Previous auto-lock interval" onPress={() => handle_auto_lock_change('prev')}>
                     <Feather name="chevron-left" size={24} color={theme.colors.primary} />
                   </TouchableOpacity>
                   <Text style={styles.switcher_text}>{get_auto_lock_label(auto_lock_options[auto_lock_time_index])}</Text>
-                  <TouchableOpacity onPress={() => handle_auto_lock_change('next')}>
+                  <TouchableOpacity accessibilityRole="button" accessibilityLabel="Next auto-lock interval" onPress={() => handle_auto_lock_change('next')}>
                     <Feather name="chevron-right" size={24} color={theme.colors.primary} />
                   </TouchableOpacity>
                 </View>
@@ -790,7 +821,7 @@ const SettingsScreen = () => {
           <View style={styles.row_wrapper}>
             <TouchableOpacity
               style={styles.row}
-              onPress={() => Linking.openURL('https://github.com/TrustlessWallet/Trustless')}
+              onPress={() => Linking.openURL('https://github.com/TrustlessWallet/Trustless').catch(() => appNotice.show('Couldn’t open this link. Try again.'))}
             >
               <Text style={styles.row_label}>GitHub</Text>
               <Feather name="chevron-right" size={24} color={theme.colors.primary} />
@@ -800,7 +831,7 @@ const SettingsScreen = () => {
           <View style={styles.row_wrapper}>
             <TouchableOpacity
               style={styles.row}
-              onPress={() => Linking.openURL('https://tally.so/r/Y5RyOz')}
+              onPress={() => Linking.openURL('https://tally.so/r/Y5RyOz').catch(() => appNotice.show('Couldn’t open this link. Try again.'))}
             >
               <Text style={styles.row_label}>Contact us</Text>
               <Feather name="chevron-right" size={24} color={theme.colors.primary} />

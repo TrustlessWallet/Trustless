@@ -1,7 +1,8 @@
+import { transactionCounterparty } from '../constants/format';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { ActivityIndicator, Alert, FlatList, RefreshControl, StyleSheet, TouchableOpacity, View } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useBalanceVisibility } from '../hooks/useBalanceVisibility';
 import { Feather } from '@expo/vector-icons';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RouteProp, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
@@ -15,7 +16,6 @@ import { useWallet } from '../contexts/WalletContext';
 import { useWalletTransactions } from '../hooks/useBalance';
 import { LightningTransaction, RootStackParamList, Transaction } from '../types';
 
-const HIDE_WALLET_BALANCE_KEY = '@hideWalletBalance';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'TransactionHistory'>;
 type HistoryRouteProp = RouteProp<RootStackParamList, 'TransactionHistory'>;
@@ -37,7 +37,7 @@ const TransactionHistoryScreen = () => {
   const styles = useMemo(() => getStyles(theme), [theme]);
   const { activeWallet, lightningTransactions, triggerRefresh, hasMoreLightningTransactions, loadMoreLightningTransactions, lightningSyncError, lightningInitError } = useWallet();
   const appNotice = useAppNotice(activeWallet?.id ?? 'no-wallet');
-  const [hideBalance, setHideBalance] = useState(false);
+  const hideBalance = useBalanceVisibility(isFocused);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const epochRef = useRef(0);
@@ -74,17 +74,13 @@ const TransactionHistoryScreen = () => {
 
   const {
     data: onchainTransactions,
+    isError: historyError,
     isLoading: isLoadingOnchainTransactions,
     refetch: refetchOnchainTransactions,
-  } = useWalletTransactions(activeWallet?.id, queryAddresses);
+  } = useWalletTransactions(activeWallet?.id, queryAddresses, undefined, 0, mode === 'onchain');
 
-  useEffect(() => {
-    const loadPreference = async () => {
-      setHideBalance(await AsyncStorage.getItem(HIDE_WALLET_BALANCE_KEY) === 'true');
-    };
 
-    if (isFocused) loadPreference();
-  }, [isFocused]);
+  const unavailable = mode === 'onchain' ? historyError : lightningInitError || lightningSyncError;
 
   const transactions = useMemo<(Transaction | LightningTransaction)[]>(() => {
     if (mode === 'lightning') {
@@ -160,10 +156,7 @@ const TransactionHistoryScreen = () => {
 
     const transaction = item;
     const isSend = transaction.type === 'send';
-    const externalAddresses = isSend
-      ? transaction.vout.filter(output => !walletAddresses.has(output.scriptpubkey_address)).map(output => output.scriptpubkey_address)
-      : transaction.vin.filter(input => !walletAddresses.has(input.prevout?.scriptpubkey_address)).map(input => input.prevout?.scriptpubkey_address);
-    const otherAddress = externalAddresses.length === 1 ? externalAddresses[0] : 'Multiple';
+    const otherAddress = transactionCounterparty(transaction, walletAddresses);
     const date = transaction.status.block_time
       ? new Date(transaction.status.block_time * 1000).toLocaleString()
       : 'Pending confirmation';
@@ -199,10 +192,13 @@ const TransactionHistoryScreen = () => {
         ListEmptyComponent={
           mode === 'onchain' && isLoadingOnchainTransactions
             ? <ActivityIndicator style={styles.loading} color={theme.colors.bitcoin} />
-            : <Text style={styles.empty}>No transactions yet</Text>
+            : unavailable ? null : <Text style={styles.empty}>No transactions yet</Text>
         }
-        ListHeaderComponent={mode === 'lightning' && (lightningInitError || lightningSyncError)
-          ? <Text style={styles.empty}>{lightningInitError || lightningSyncError}</Text> : null}
+        ListHeaderComponent={unavailable ? (
+          <TouchableOpacity accessibilityRole="button" disabled={refreshing} onPress={onRefresh}>
+            <Text style={styles.empty}>{transactions.length ? 'Showing saved history.' : 'Transaction history unavailable.'} Tap to retry.</Text>
+          </TouchableOpacity>
+        ) : null}
         ListFooterComponent={mode === 'lightning' && hasMoreLightningTransactions
           ? <TouchableOpacity disabled={loadingMore} onPress={loadMore}>
               {loadingMore ? <ActivityIndicator color={theme.colors.bitcoin} /> : <Text style={styles.empty}>Load older payments</Text>}

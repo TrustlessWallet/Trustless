@@ -28,3 +28,12 @@ it.each(['USD', 'EUR', 'CHF', 'sats', 'BTC'] as const)('preserves the exact %s p
   expect(saveTerminalItem).toHaveBeenCalledWith('shop', 'mainnet', item, expect.any(Function), expect.any(Function));
   expect(close).toHaveBeenCalledTimes(1);
 });
+
+it('clears the old price error when switching currency', async () => {
+  const view = render(<TerminalItemEditorScreen walletId="shop" network="mainnet" preferredUnit="USD" onClose={jest.fn()} />);
+  fireEvent.changeText(view.getByLabelText('Item price'), '12.345');
+  fireEvent.press(view.getByLabelText('Save item'));
+  expect(view.getByRole('alert')).toBeTruthy();
+  fireEvent.press(view.getByLabelText('Price in sats'));
+  expect(view.queryByRole('alert')).toBeNull();
+});

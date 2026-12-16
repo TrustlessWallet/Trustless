@@ -1,3 +1,4 @@
+import { transactionCounterparty } from '../constants/format';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { View, StyleSheet, ActivityIndicator, TouchableOpacity, Linking, ScrollView, TextInput, Clipboard, Share } from 'react-native';
@@ -13,7 +14,7 @@ import { Theme } from '../constants/theme';
 import { EXPLORER_UI_URL, COIN_TYPE, NETWORK_NAME } from '../constants/network';
 import { formatBitcoinAddressShort } from '../constants/format';
 import { AddressText } from '../components/AddressText';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useBalanceVisibility } from '../hooks/useBalanceVisibility';
 import GlassIconButton from '../components/GlassIconButton';
 import { useAddressDetails } from '../hooks/useAddressDetails';
 
@@ -22,7 +23,7 @@ const QR_SIZE = 220;
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'AddressDetails'>;
 type RoutePropType = RouteProp<RootStackParamList, 'AddressDetails'>;
 
-const HIDE_WALLET_BALANCE_KEY = '@hideWalletBalance';
+
 const formatBtc = (sats: number) => (sats / 100000000).toFixed(8);
 const formatBalance = (sats: number) => {
   const btc = (sats || 0) / 100000000;
@@ -44,7 +45,7 @@ const AddressDetailsContent = ({ appNotice }: { appNotice: ReturnType<typeof use
   const [copied, set_copied] = useState(false);
   const { balance, utxos, transactions } = useAddressDetails(activeWallet?.id, address);
   // Keep values masked until the saved privacy setting has loaded.
-  const [hideBalance, setHideBalance] = useState(true);
+  const hideBalance = useBalanceVisibility(isFocused);
 
   const [editingUtxoKey, setEditingUtxoKey] = useState<string | null>(null);
   const [editingLabel, setEditingLabel] = useState('');
@@ -86,20 +87,9 @@ const AddressDetailsContent = ({ appNotice }: { appNotice: ReturnType<typeof use
   }, [navigation, theme.colors.primary, isFocused]);
 
   useEffect(() => {
-    if (isFocused) {
-      let current = true;
-      AsyncStorage.getItem(HIDE_WALLET_BALANCE_KEY)
-        .then(savedPref => { if (current) setHideBalance(savedPref === 'true'); })
-        .catch(() => { /* Keep balances hidden if the preference cannot be read. */ });
-      return () => { current = false; };
-    }
-  }, [isFocused]);
-
-  useEffect(() => {
     if (editingUtxoKey && editInputRef.current) {
-      setTimeout(() => {
-        editInputRef.current?.focus();
-      }, 100);
+      const timer = setTimeout(() => editInputRef.current?.focus(), 100);
+      return () => clearTimeout(timer);
     }
   }, [editingUtxoKey]);
 
@@ -116,8 +106,9 @@ const AddressDetailsContent = ({ appNotice }: { appNotice: ReturnType<typeof use
       return;
     }
 
-    await updateUtxoLabel(txid, vout, editingLabel.trim());
     setEditingUtxoKey(null);
+    try { await updateUtxoLabel(txid, vout, editingLabel.trim()); }
+    catch { appNotice.show('Couldn’t save the coin label. Try again.'); }
   };
 
   const startEditingAddressLabel = () => {
@@ -129,16 +120,23 @@ const AddressDetailsContent = ({ appNotice }: { appNotice: ReturnType<typeof use
     if (updateAddressLabel && address) {
       const cleanLabel = addressLabelInput.trim();
       const finalLabel = cleanLabel === defaultAddressName || cleanLabel === '' ? '' : cleanLabel;
-      await updateAddressLabel(address, finalLabel);
+      try { await updateAddressLabel(address, finalLabel); }
+      catch { appNotice.show('Couldn’t save the address label. Try again.'); return; }
     }
     setIsEditingAddressLabel(false);
   };
 
+  const copiedTimer = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => {
+    set_copied(false);
+    return () => clearTimeout(copiedTimer.current);
+  }, [address]);
   const copy_to_clipboard = () => {
     if (address) {
       Clipboard.setString(address);
       set_copied(true);
-      setTimeout(() => set_copied(false), 1500);
+      clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => set_copied(false), 1500);
     }
   };
 
@@ -335,16 +333,7 @@ const AddressDetailsContent = ({ appNotice }: { appNotice: ReturnType<typeof use
           <>
             {transactions.data.map((item) => {
               const isSend = item.type === 'send';
-              let otherAddress = 'Multiple';
-
-              if (isSend) {
-                const externalOutputs = item.vout.filter(o => o.scriptpubkey_address !== address);
-                if (externalOutputs.length === 1) otherAddress = externalOutputs[0].scriptpubkey_address;
-              } else {
-                const externalInputs = item.vin.filter(i => i.prevout?.scriptpubkey_address !== address);
-                if (externalInputs.length === 1) otherAddress = externalInputs[0].prevout.scriptpubkey_address;
-              }
-
+              const otherAddress = transactionCounterparty(item, new Set([address]));
               const txDate = item.status.block_time
                 ? new Date(item.status.block_time * 1000).toLocaleString()
                 : 'Pending confirmation';

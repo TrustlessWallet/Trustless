@@ -1,5 +1,6 @@
 import { removeShop } from '../services/shopSubmission';
 import { TerminalPaymentScan } from '../services/terminalPaymentScan';
+import { RECEIVE_GAP_LIMIT as GAP_LIMIT } from '../constants/wallet';
 import React, { createContext, useContext, useState, useEffect, useRef, ReactNode, useCallback, useMemo } from 'react';
 import 'react-native-get-random-values';
 import * as bip39 from 'bip39';
@@ -35,7 +36,7 @@ import {
 import { NETWORK, DERIVATION_PARENT_PATH, NETWORK_NAME, IS_TESTNET } from '../constants/network';
 import {
     dbGetWallets, dbCreateWallet, dbDeleteWallet, dbUpdateWalletName,
-    dbGetDerivedAddresses, dbGetAddressCache, dbSaveAddress,
+    dbGetDerivedAddresses, dbGetAddressCache, dbSaveAddress, dbSaveReceivePool,
     dbUpdateAddressInfoBatch, dbGetUtxoLabels, dbSyncUtxos, dbUpdateUtxoLabel,
     dbGetSavedAddresses, dbAddSavedAddress, dbRemoveSavedAddress, dbUpdateSavedAddress,
     dbUpdateChangeIndex,
@@ -216,7 +217,7 @@ const KEYCHAIN_ACTIVE_WALLET_ID_KEY_BASE = 'com.btc.trustless.activeWalletId';
 
 // The BIP-44 "Gap Limit".
 // We stop generating new addresses if we find 20 unused addresses in a row.
-const GAP_LIMIT = 20;
+
 
 const getStorageKey = (base: string) => `${base}.${NETWORK_NAME}`;
 
@@ -430,49 +431,49 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     ]);
 
     const updateAddressLabel = async (address: string, label: string) => {
-        try {
-            await dbUpdateAddressLabel(address, label);
+        await dbUpdateAddressLabel(address, label);
 
-            setActiveWallet(prev => {
-                if (!prev) return prev;
+        setActiveWallet(prev => {
+            if (!prev) return prev;
 
-                const updatedReceive = prev.derivedReceiveAddresses.map(a =>
-                    a.address === address ? { ...a, label } : a
-                );
+            const updatedReceive = prev.derivedReceiveAddresses.map(a =>
+                a.address === address ? { ...a, label } : a
+            );
 
-                const updatedChange = prev.derivedChangeAddresses.map(a =>
-                    a.address === address ? { ...a, label } : a
-                );
+            const updatedChange = prev.derivedChangeAddresses.map(a =>
+                a.address === address ? { ...a, label } : a
+            );
 
-                return {
-                    ...prev,
-                    derivedReceiveAddresses: updatedReceive,
-                    derivedChangeAddresses: updatedChange
-                };
-            });
-        } catch (error) {
-            console.error("Failed to update address label inside context:", error);
-        }
+            return {
+                ...prev,
+                derivedReceiveAddresses: updatedReceive,
+                derivedChangeAddresses: updatedChange
+            };
+        });
     };
 
     const { data: syncedWalletData } = useWalletBalanceSync(networkReady ? activeWallet?.id : undefined, networkReady ? activeWalletAddresses : []);
 
     useEffect(() => {
         if (syncedWalletData && activeWallet) {
-            dbUpdateAddressInfoBatch(syncedWalletData);
+            void Promise.resolve(dbUpdateAddressInfoBatch(syncedWalletData))
+                .catch(() => console.warn('Could not cache the latest address balances.'));
 
             setActiveWallet(prev => {
                 if (!prev || prev.id !== activeWallet.id) return prev;
 
+                const byAddress = new Map(syncedWalletData.map(item => [item.address, item]));
+                let changed = false;
                 const newCache = prev.derivedAddressInfoCache.map(cachedItem => {
-                    const fresh = syncedWalletData.find(f => f.address === cachedItem.address);
-                    if (fresh) {
+                    const fresh = byAddress.get(cachedItem.address);
+                    if (fresh && (fresh.balance !== cachedItem.balance || fresh.tx_count !== cachedItem.tx_count)) {
+                        changed = true;
                         return { ...cachedItem, balance: fresh.balance, tx_count: fresh.tx_count };
                     }
                     return cachedItem;
                 });
 
-                return { ...prev, derivedAddressInfoCache: newCache };
+                return changed ? { ...prev, derivedAddressInfoCache: newCache } : prev;
             });
 
             // DEFER: Push UTXO scanning to macro task queue so it doesn't block UI renders
@@ -1367,8 +1368,9 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         await dbUpdateUtxoLabel(txid, vout, label);
 
         const key = `${txid}:${vout}`;
-        const newLabels = { ...activeWallet.utxoLabels, [key]: label };
-        setActiveWallet({ ...activeWallet, utxoLabels: newLabels });
+        setActiveWallet(prev => prev?.id === activeWallet.id
+            ? { ...prev, utxoLabels: { ...prev.utxoLabels, [key]: label } }
+            : prev);
     };
 
     const scanAndNameUtxos = async () => {
@@ -1516,6 +1518,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
                 }, 0);
             }
 
+            const discovered = new Map<string, { address: string; balance: number; tx_count: number }>();
             const cacheMap = new Map();
             wallet.derivedAddressInfoCache.forEach(c => cacheMap.set(c.address, c.tx_count));
 
@@ -1543,6 +1546,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
                                 if (index !== undefined) {
                                     usage[index] = true;
                                     cacheMap.set(data.address, data.tx_count);
+                                    discovered.set(data.address, data);
                                 }
                             }
                         });
@@ -1644,6 +1648,10 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
             }
 
             if (derived_new) {
+                // Preserve positive history from discovery before Receive chooses
+                // its first unused address, even if the next refresh is slow.
+                if (discovered.size && current()) await dbUpdateAddressInfoBatch([...discovered.values()]);
+                if (!current()) return false;
                 wallet = await buildActiveWallet(walletId);
             }
 
@@ -1779,11 +1787,11 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         if (next) return next;
         return receiveDerivationsRef.current.run(JSON.stringify([wallet.id, generation, networkName]), async () => {
             try {
-                const root = await getRootNode(wallet);
+                const root = wallet.xpub ? getBip32Node(wallet.xpub, NETWORK) : await getRootNode(wallet);
                 if (!current()) return null;
                 const nextIndex = Math.max(-1, ...addresses.map(a => a.index)) + 1;
                 if (!Number.isSafeInteger(nextIndex) || nextIndex >= 0x80000000) throw new Error('Receive address index exhausted.');
-                const derived = deriveReceiveAddress(root, nextIndex, wallet.type === 'watch-only', wallet.scriptType || 'p2wpkh');
+                const derived = deriveReceiveAddress(root, nextIndex, !!wallet.xpub || wallet.type === 'watch-only', wallet.scriptType || 'p2wpkh');
                 if (!derived || !current()) return null;
                 await dbSaveAddress(wallet.id, derived, 0, networkName);
                 if (!current()) return null;
@@ -1891,6 +1899,25 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
             throw new Error('Could not validate the wallet before import.');
         }
         if (skipDiscovery && !firstAddress) throw new Error('Could not derive the first wallet address.');
+        // Fresh wallets have no history to discover. Reuse the public account
+        // already derived above instead of reading the seed for each new tap.
+        const receivePool: DerivedAddress[] = [];
+        if (skipDiscovery && preparedAccount && firstAddress) {
+            receivePool.push(firstAddress);
+            const branch = preparedAccount.derive(0);
+            let sliceStart = Date.now();
+            for (let index = 1; index < GAP_LIMIT; index++) {
+                if (Date.now() - sliceStart >= 4) {
+                    await new Promise<void>(resolve => setTimeout(resolve, 0));
+                    sliceStart = Date.now();
+                }
+                assertImportNetwork();
+                const child = branch.derive(index);
+                const address = payments.p2wpkh({ pubkey: child.publicKey, network: NETWORK }).address;
+                if (!address) throw new Error('Could not prepare receive addresses.');
+                receivePool.push({ address, index });
+            }
+        }
         assertImportNetwork();
 
         const existingWallets = await dbGetWallets(importNetwork);
@@ -1904,7 +1931,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         assertImportNetwork();
 
         await dbCreateWallet(newWalletId, defaultName, importNetwork, type, walletXpub, scriptType, fingerprint, derivation_path);
-        if (skipDiscovery && firstAddress) await dbSaveAddress(newWalletId, firstAddress, 0, importNetwork);
+        if (receivePool.length) await dbSaveReceivePool(newWalletId, receivePool, importNetwork);
 
         const newWallets = await dbGetWallets(NETWORK_NAME);
         setWallets(newWallets);
@@ -1956,7 +1983,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         const newWallets = await dbGetWallets(NETWORK_NAME);
         setWallets(newWallets);
         if (activeWallet?.id === walletId) {
-            setActiveWallet(prev => (prev ? { ...prev, name: newName } : null));
+            setActiveWallet(prev => prev?.id === walletId ? { ...prev, name: newName } : prev);
         }
     };
 
@@ -2174,7 +2201,8 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
             await dbUpdateChangeIndex(walletId, next);
 
             if (activeWallet.id === walletId) {
-                setActiveWallet({ ...activeWallet, changeAddressIndex: next });
+                setActiveWallet(prev => prev?.id === walletId && prev.changeAddressIndex === lastUsedIndex
+                    ? { ...prev, changeAddressIndex: next } : prev);
             }
             const newWallets = await dbGetWallets(NETWORK_NAME);
             setWallets(newWallets);

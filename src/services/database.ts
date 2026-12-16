@@ -222,6 +222,16 @@ export const dbSaveAddress = async (wallet_id: string, addr: { address: string, 
   );
 };
 
+// A new wallet's entire receive pool is visible in one SQLite write.
+export const dbSaveReceivePool = async (walletId: string, addresses: readonly DerivedAddress[], network: string) => {
+  if (!addresses.length) return;
+  const rows = addresses.map(() => '(?, ?, 0, ?, ?)').join(', ');
+  await getDB().runAsync(
+    `INSERT INTO addresses (address, wallet_id, chain, idx, network) VALUES ${rows}`,
+    addresses.flatMap(item => [item.address, walletId, item.index, network])
+  );
+};
+
 // Reverse lookup: Given an address, find which wallet owns it.
 // Used during import to prevent duplicate wallets.
 export const dbFindWalletByAddress = async (address: string): Promise<string | null> => {

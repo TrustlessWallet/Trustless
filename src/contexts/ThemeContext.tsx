@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useLayoutEffect, useCallback, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useLayoutEffect, useCallback, useRef, ReactNode } from 'react';
 import { Appearance, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LIGHT_THEME, DARK_THEME, Theme } from '../constants/theme';
@@ -24,12 +24,15 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children, initialI
     if (Platform.OS === 'ios') Appearance.setColorScheme(isDark ? 'dark' : 'light');
   }, [isDark]);
 
+  const current = useRef(initialIsDark);
+  const writes = useRef(Promise.resolve());
   const toggleTheme = useCallback(() => {
-    setIsDark((prevMode) => {
-      const newMode = !prevMode;
-      AsyncStorage.setItem(THEME_STORAGE_KEY, newMode ? 'dark' : 'light');
-      return newMode;
-    });
+    const next = !current.current;
+    current.current = next;
+    setIsDark(next);
+    writes.current = writes.current
+      .then(() => AsyncStorage.setItem(THEME_STORAGE_KEY, next ? 'dark' : 'light'))
+      .catch(() => { console.warn('Could not save theme preference.'); });
   }, []);
 
   const theme = isDark ? DARK_THEME : LIGHT_THEME;

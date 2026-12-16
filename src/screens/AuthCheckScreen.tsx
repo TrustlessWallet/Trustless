@@ -9,7 +9,7 @@ import { Feather } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from '../contexts/ThemeContext';
 import { Theme } from '../constants/theme';
-import { get_biometric_prompt_shown, set_biometric_prompt_shown, authenticate_session } from '../services/authState';
+import { set_biometric_prompt_shown, authenticate_session } from '../services/authState';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'AuthCheck'>;
 
@@ -20,22 +20,24 @@ const AuthCheckScreen = () => {
     const styles = useMemo(() => get_styles(theme), [theme]);
     const [is_authenticating, set_is_authenticating] = useState(false);
 
+    const inFlight = React.useRef(false);
+    const launchTimer = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const run_authentication = async () => {
-    appNotice.dismiss();
-        if (is_authenticating) return;
+        clearTimeout(launchTimer.current);
+        if (inFlight.current || !navigation.isFocused()) return;
+        inFlight.current = true;
+        appNotice.dismiss();
         set_is_authenticating(true);
         set_biometric_prompt_shown(true);
 
         try {
             const success = await authenticate_session();
 
-            // REMOVED: set_biometric_prompt_shown(false) 
-            // We must let AppNavigator reset this after the AppState becomes 'active'
-
+            if (!navigation.isFocused()) return;
             if (success) {
                 await AsyncStorage.setItem('@lastActiveTime', Date.now().toString());
 
-                // Check the navigation history
+                if (!navigation.isFocused()) return;
                 const state = navigation.getState();
                 const routes = state?.routes || [];
                 const isFromBackground = routes.length >= 2 && routes[routes.length - 2].name === 'PrivacyOverlay';
@@ -49,26 +51,27 @@ const AuthCheckScreen = () => {
                 }
             } else {
                 appNotice.show("Couldn’t verify your identity. Try again.");
-                set_is_authenticating(false);
+
             }
         } catch (error) {
             console.error(error);
             appNotice.show("Couldn’t verify your identity. Try again.");
+        } finally {
+            inFlight.current = false;
             set_is_authenticating(false);
-            // REMOVED manual reset here too for the same reason
         }
     };
 
     useEffect(() => {
-        const timer = setTimeout(() => {
+        launchTimer.current = setTimeout(() => {
             run_authentication();
         }, 300);
-        return () => clearTimeout(timer);
+        return () => clearTimeout(launchTimer.current);
     }, []);
 
     return (
         <View style={{ flex: 1 }}><View style={styles.container}>
-            <Text style={styles.title}>Authentication Required</Text>
+            <Text style={styles.title}>Authentication required</Text>
             <Text style={styles.subtitle}>Please authenticate to access your wallet</Text>
             <TouchableOpacity
                 style={styles.button}

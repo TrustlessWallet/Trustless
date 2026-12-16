@@ -21,6 +21,9 @@ let onNetworkChangeCallback: (() => void) | null = null;
 
 export const onNetworkChange = (callback: () => void) => {
   onNetworkChangeCallback = callback;
+  return () => {
+    if (onNetworkChangeCallback === callback) onNetworkChangeCallback = null;
+  };
 };
 
 export const setNetwork = (networkId: 'mainnet' | 'testnet') => {

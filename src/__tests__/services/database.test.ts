@@ -112,6 +112,15 @@ describe('Database Service', () => {
       await dbService.initDatabase();
     });
 
+    it('saves the fresh receive pool in one statement with ordered indices and wallet scope', async () => {
+      await dbService.initDatabase();
+      mockRunAsync.mockClear();
+      await dbService.dbSaveReceivePool('w1', [{ address: 'first', index: 0 }, { address: 'second', index: 1 }], 'mainnet');
+      expect(mockRunAsync).toHaveBeenCalledTimes(1);
+      expect(mockRunAsync).toHaveBeenCalledWith(expect.stringContaining('(?, ?, 0, ?, ?), (?, ?, 0, ?, ?)'),
+        ['first', 'w1', 0, 'mainnet', 'second', 'w1', 1, 'mainnet']);
+    });
+
     it('dbSaveAddress saves a derived address', async () => {
       await dbService.dbSaveAddress('w1', { address: 'bc1q...', index: 3 }, 0, 'mainnet');
       expect(mockRunAsync).toHaveBeenCalledWith(

@@ -96,3 +96,15 @@ it('shows retry instead of empty copy on read failure and restores the populated
   expect(view.queryByText('Saved items are unavailable.')).toBeNull();
   expect(view.queryByText('No items yet')).toBeNull();
 });
+
+it('waits for the initial catalog before offering a new item and supports retry', async () => {
+  mockProStatus = 'free';
+  (getCachedTerminalItems as jest.Mock).mockReturnValue(null);
+  (listTerminalItems as jest.Mock).mockRejectedValueOnce(new Error('busy')).mockResolvedValueOnce([]);
+  const view = render(<TerminalItemsScreen walletId="shop" network="mainnet" preferredUnit="USD" onClose={jest.fn()} onEdit={jest.fn()} />);
+  expect(view.getByLabelText('Loading items')).toBeTruthy();
+  expect(view.getByLabelText('Add item')).toBeDisabled();
+  fireEvent.press(await view.findByLabelText('Retry items'));
+  await view.findByText('No items yet');
+  expect(view.getByLabelText('Add item')).toBeEnabled();
+});

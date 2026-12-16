@@ -34,8 +34,7 @@ const ShowPublicKeyScreen = () => {
     const styles = useMemo(() => get_styles(theme, isDark), [theme, isDark]);
 
     const [copied, set_copied] = useState(false);
-    const [derived_fingerprint, set_derived_fingerprint] = useState<string | null>(null);
-    const [derived_path, set_derived_path] = useState<string | null>(null);
+    const [metadata, setMetadata] = useState<{ id: string; fingerprint: string; path: string } | null>(null);
 
     const wallet = useMemo(() => wallets.find(w => w.id === wallet_id), [wallets, wallet_id]);
 
@@ -49,14 +48,13 @@ const ShowPublicKeyScreen = () => {
 
             try {
                 const mnemonic = await getMnemonicForWallet(wallet.id);
-                if (!mnemonic) return;
+                if (cancelled || !mnemonic) return;
 
                 const seed = bip39.mnemonicToSeedSync(mnemonic);
                 const root = bip32.fromSeed(seed, NETWORK);
 
                 if (cancelled) return;
-                set_derived_fingerprint(root.fingerprint.toString('hex'));
-                set_derived_path(DERIVATION_PARENT_PATH);
+                setMetadata({ id: wallet.id, fingerprint: root.fingerprint.toString('hex'), path: DERIVATION_PARENT_PATH });
             } catch (e) {
             }
         };
@@ -65,8 +63,9 @@ const ShowPublicKeyScreen = () => {
         return () => { cancelled = true; };
     }, [wallet?.id, wallet?.type, wallet?.fingerprint, wallet?.derivation_path, getMnemonicForWallet]);
 
-    const effective_fingerprint = wallet?.fingerprint || derived_fingerprint || '';
-    const effective_path = wallet?.derivation_path || derived_path || '';
+    const derived = metadata?.id === wallet_id ? metadata : null;
+    const effective_fingerprint = wallet?.fingerprint || derived?.fingerprint || '';
+    const effective_path = wallet?.derivation_path || derived?.path || '';
 
     const formatted_pub_key = useMemo(() => {
         if (!wallet || !wallet.xpub) return '';
@@ -86,12 +85,17 @@ const ShowPublicKeyScreen = () => {
         return formatted_pub_key;
     }, [formatted_pub_key, effective_fingerprint, effective_path]);
 
+    const copiedTimer = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    useEffect(() => {
+        set_copied(false);
+        return () => clearTimeout(copiedTimer.current);
+    }, [export_string]);
     const copy_to_clipboard = () => {
-        if (export_string) {
-            Clipboard.setString(export_string);
-            set_copied(true);
-            setTimeout(() => set_copied(false), 1500);
-        }
+        if (!export_string) return;
+        Clipboard.setString(export_string);
+        set_copied(true);
+        clearTimeout(copiedTimer.current);
+        copiedTimer.current = setTimeout(() => set_copied(false), 1500);
     };
 
     const on_share = async () => {

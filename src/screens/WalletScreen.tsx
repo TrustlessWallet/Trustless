@@ -1,3 +1,4 @@
+import { transactionCounterparty } from '../constants/format';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useEffect, useMemo, useCallback, useRef, useContext } from 'react';
 import { View, StyleSheet, TouchableOpacity, ActivityIndicator, Animated, RefreshControl, Modal, Pressable, Vibration, Easing, useWindowDimensions, Platform } from 'react-native';
@@ -574,16 +575,7 @@ const WalletScreen = () => {
 
         const ocTx = item as Transaction;
         const isSend = ocTx.type === 'send';
-        let otherAddress = 'Multiple';
-
-        if (isSend) {
-            const externalOutputs = ocTx.vout.filter(o => !walletAddressesSet.has(o.scriptpubkey_address));
-            if (externalOutputs.length === 1) otherAddress = externalOutputs[0].scriptpubkey_address;
-        } else {
-            const externalInputs = ocTx.vin.filter(i => !walletAddressesSet.has(i.prevout?.scriptpubkey_address));
-            if (externalInputs.length === 1) otherAddress = externalInputs[0].prevout.scriptpubkey_address;
-        }
-
+        const otherAddress = transactionCounterparty(ocTx, walletAddressesSet);
         const txDate = ocTx.status.block_time ? new Date(ocTx.status.block_time * 1000).toLocaleString() : 'Pending confirmation';
 
         return (

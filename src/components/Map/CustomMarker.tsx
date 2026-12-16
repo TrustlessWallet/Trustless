@@ -19,6 +19,8 @@ export default function CustomMarker({ merchant, onPress, theme }: Props) {
   return (
     <Marker
       coordinate={{ latitude: Number(merchant.lat), longitude: Number(merchant.lon) }}
+      accessibilityRole="button"
+      accessibilityLabel={merchant.tags?.name || 'Bitcoin merchant'}
       stopPropagation
       onPress={onPress}
     >
@@ -29,7 +31,7 @@ export default function CustomMarker({ merchant, onPress, theme }: Props) {
           borderColor: theme.colors.background,
         }
       ]}>
-        <MaterialIcons name={iconName} size={14} color={theme.colors.background} />
+        <MaterialIcons name={iconName} size={14} color="#000000" />
       </View>
     </Marker>
   );

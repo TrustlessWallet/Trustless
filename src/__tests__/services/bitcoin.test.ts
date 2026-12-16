@@ -139,6 +139,16 @@ describe('bitcoin_service_functions', () => {
         expect(info[0].balance).toBe(1000);
     });
 
+    it('rejects partial refreshes before they can replace wallet balances or address history', async () => {
+        const addresses = ['bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu'];
+        (electrum.electrumBatchGetHistory as jest.Mock).mockResolvedValueOnce([{ error: 'offline' }]);
+        await expect(fetch_address_info_batch(addresses, { strict: true })).rejects.toThrow('Incomplete address response');
+        (electrum.electrumBatchGetBalance as jest.Mock).mockResolvedValueOnce([]);
+        await expect(fetch_address_balances(addresses)).rejects.toThrow('Incomplete address response');
+        (electrum.electrumBatchGetBalance as jest.Mock).mockResolvedValueOnce([{ result: { confirmed: 5, unconfirmed: -4 } }]);
+        await expect(fetch_address_balances(addresses)).resolves.toEqual([1]);
+    });
+
     it('fetches_address_balances', async () => {
         const addresses = ['bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu'];
         const balances = await fetch_address_balances(addresses);
