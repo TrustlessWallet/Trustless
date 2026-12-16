@@ -1,5 +1,5 @@
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { AccessibilityInfo, Animated, AppState, Easing, Keyboard, PanResponder, Pressable, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Animated, AppState, Easing, Keyboard, PanResponder, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { NavigationContext } from '@react-navigation/native';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -114,20 +114,37 @@ export function useAppNotice(scope = 'screen', visible?: boolean) {
     }
   }, [revision]);
   // Typing in the parent form should not rebuild a visible notice.
-  const pill = useMemo(() => shown && notice?.revision === revision
-    ? <AppNotice key={notice.id} message={notice.message} dismiss={dismiss} /> : null,
-    [shown, notice, revision, dismiss]);
+  const pill = useMemo(() => {
+    if (!shown || notice?.revision !== revision) return null;
+    // Sheets can inherit the tab navigation context, but cover the tab bar.
+    const aboveTabBar = visible === undefined && navigation?.getState?.()?.type === 'tab';
+    return <AppNotice key={notice.id} message={notice.message} dismiss={dismiss} aboveTabBar={aboveTabBar} />;
+  }, [shown, notice, revision, dismiss, visible, navigation]);
   return { show, dismiss, pill };
 }
 
-export function AppNotice({ message, dismiss }: { message: string; dismiss: () => void }) {
+// Native tabs don't supply React Navigation's JS tab bar height context.
+// Reserve the floating bar and its gap above the device inset, including
+// compact layouts where the home indicator inset can be zero.
+const tabBarClearance = Platform.OS === 'android' ? 80 : 64;
+
+export function AppNotice({ message, dismiss, aboveTabBar = false }: {
+  message: string;
+  dismiss: () => void;
+  aboveTabBar?: boolean;
+}) {
   const { theme } = useTheme();
   const { top = 0, bottom = 0, left = 0, right = 0 } = useSafeAreaInsets();
   const { above, reduced, screenReader } = useSyncExternalStore(subscribe, snapshot);
+  const bottomOffset = aboveTabBar
+    ? Math.max(96, bottom + tabBarClearance)
+    : Math.max(bottom, 12) + 8;
+  // Keep the slide within the gap instead of moving through the native bar.
+  const entranceDistance = aboveTabBar && !above ? 10 : 24;
   const direction = useRef(0);
   direction.current = above ? -1 : 1;
   const animateIn = useRef(!reduced).current;
-  const offset = useState(() => new Animated.Value(animateIn ? direction.current * 24 : 0))[0];
+  const offset = useState(() => new Animated.Value(animateIn ? direction.current * entranceDistance : 0))[0];
   const opacity = useState(() => new Animated.Value(animateIn ? 0 : 1))[0];
   useEffect(() => {
     if (animateIn) Animated.parallel([
@@ -158,10 +175,10 @@ export function AppNotice({ message, dismiss }: { message: string; dismiss: () =
     };
     closeTimer.current = setTimeout(finish, 300);
     Animated.parallel([
-      Animated.timing(offset, { toValue: direction.current * 40, duration: 150, easing: Easing.in(Easing.quad), useNativeDriver: true }),
+      Animated.timing(offset, { toValue: aboveTabBar && direction.current > 0 ? 10 : direction.current * 40, duration: 150, easing: Easing.in(Easing.quad), useNativeDriver: true }),
       Animated.timing(opacity, { toValue: 0, duration: 150, useNativeDriver: true }),
     ]).start(({ finished }) => { if (finished) finish(); });
-  }, [dismiss, offset, opacity, reduced]);
+  }, [aboveTabBar, dismiss, offset, opacity, reduced]);
   const scheduleDismiss = useCallback(() => {
     clearTimeout(timer.current);
     // VoiceOver/TalkBack users dismiss explicitly. Longer messages get more time.
@@ -193,7 +210,7 @@ export function AppNotice({ message, dismiss }: { message: string; dismiss: () =
     });
   }, [close, offset, scheduleDismiss, reduced]);
   return <View testID="app-notice-host" pointerEvents="box-none" style={styles.host}>
-    <View testID="app-notice-anchor" pointerEvents="box-none" style={[styles.anchor, above ? { top: Math.max(top, 8) + 8 } : { bottom: Math.max(bottom, 12) + 8 }, { paddingLeft: left + 24, paddingRight: right + 24 }]}>
+    <View testID="app-notice-anchor" pointerEvents="box-none" style={[styles.anchor, above ? { top: Math.max(top, 8) + 8 } : { bottom: bottomOffset }, { paddingLeft: left + 24, paddingRight: right + 24 }]}>
       <Animated.View {...pan.panHandlers} onAccessibilityEscape={close} style={[styles.pill, { backgroundColor: theme.colors.background,
         borderColor: theme.colors.primary, opacity, transform: [{ translateY: offset }] }]}>
         <Text allowFontScaling maxFontSizeMultiplier={2} style={[styles.message, { color: theme.colors.primary }]}>{message}</Text>

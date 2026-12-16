@@ -6,7 +6,8 @@ import { NavigationContext } from '@react-navigation/native';
 import { AppNotice, useAppNotice } from '../../components/AppNotice';
 
 jest.mock('../../contexts/ThemeContext', () => ({ useTheme: () => ({ theme: { colors: { background: '#fff', primary: '#000', muted: '#888' } } }) }));
-jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ bottom: 34, left: 0, right: 0 }) }));
+let mockBottom = 34;
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ bottom: mockBottom, left: 0, right: 0 }) }));
 jest.mock('@expo/vector-icons', () => ({ Feather: () => null }));
 
 let notice: ReturnType<typeof useAppNotice>;
@@ -15,6 +16,7 @@ function Harness({ scope = 'wallet-a', visible }: { scope?: string; visible?: bo
   return <View>{notice.pill}</View>;
 }
 beforeEach(() => {
+  mockBottom = 34;
   jest.useFakeTimers();
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
   jest.spyOn(AccessibilityInfo, 'isScreenReaderEnabled').mockResolvedValue(false);
@@ -179,4 +181,33 @@ it('shares listeners across screens and keeps keyboard events out of form render
   view.rerender(<><Harness visible={false} /><Form /></>);
   expect(notice.pill).toBe(pill);
   expect(AccessibilityInfo.announceForAccessibility).toHaveBeenCalledTimes(1);
+});
+
+it.each([0, 34])('keeps tab notices above the bar across keyboard transitions (inset %i)', async bottom => {
+  mockBottom = bottom;
+  const events = keyboardEvents();
+  const navigation = {
+    getState: () => ({ type: 'tab' }),
+    isFocused: () => true,
+    addListener: () => () => {},
+  };
+  const view = render(<NavigationContext.Provider value={navigation as any}><Harness /></NavigationContext.Provider>);
+  await act(async () => notice.show('Custom node removed. Using the default providers.'));
+  const anchor = () => StyleSheet.flatten(view.getByTestId('app-notice-anchor').props.style);
+  expect(anchor().bottom).toBeGreaterThanOrEqual(Math.max(96, bottom + 64));
+  act(() => events.keyboardWillShow({}));
+  expect(anchor().top).toBe(16);
+  expect(anchor().bottom).toBeUndefined();
+  act(() => events.keyboardDidHide({}));
+  expect(anchor().bottom).toBeGreaterThanOrEqual(Math.max(96, bottom + 64));
+  expect(AccessibilityInfo.announceForAccessibility).toHaveBeenCalledTimes(1);
+  fireEvent.press(view.getByLabelText('Dismiss message'));
+  expect(view.queryByTestId('app-notice-anchor')).toBeNull();
+});
+
+it('does not reserve tab bar space in a sheet presented from a tab', async () => {
+  const navigation = { getState: () => ({ type: 'tab' }), isFocused: () => true };
+  const view = render(<NavigationContext.Provider value={navigation as any}><Harness visible /></NavigationContext.Provider>);
+  await act(async () => notice.show('Saved.'));
+  expect(view.getByTestId('app-notice-anchor')).toHaveStyle({ bottom: 42 });
 });
