@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/ActionButton';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { TerminalSearchInput } from '../components/TerminalSearchInput';
 import type { TerminalSalesFilter } from '../services/terminalSales';
@@ -592,17 +593,17 @@ export default function TerminalSalesScreen({ walletId, network, onClose, visibl
         </View></View> : null}
       </View>
       {isPaid(detail) ? <View style={styles.checkArea}>
-        {refundState.scope === scope && refundState.error ? <><Text allowFontScaling maxFontSizeMultiplier={2} style={styles.checkError}>Refund records unavailable.</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel="Retry refund records" onPress={() => { void refreshRefunds(); }} style={styles.secondaryButton}><Text allowFontScaling maxFontSizeMultiplier={2} style={styles.secondaryText}>Retry</Text></TouchableOpacity></> : null}
+        {refundState.scope === scope && refundState.error ? <><Text allowFontScaling maxFontSizeMultiplier={2} style={styles.checkError}>Refund records unavailable.</Text><ActionButton secondary label="Retry" accessibilityLabel="Retry refund records" onPress={refreshRefunds} /></> : null}
         {refundsLoaded && refundRemaining === null ? <Text allowFontScaling maxFontSizeMultiplier={2} style={styles.checkError}>Refund records need attention. Refund and receipt are unavailable.</Text> : null}
         {refundsReady ? <>
           {refunds.length ? <View style={styles.refundSummary}><Text allowFontScaling maxFontSizeMultiplier={2} style={styles.fieldLabel}>REFUNDS</Text>{refunds.map(attempt => <Text key={attempt.id} style={styles.refundSummaryLine}>{formatTerminalSats(attempt.amountSats)} sats · {attempt.status === 'complete' ? 'Sent' : attempt.status === 'failed' ? 'Failed' : attempt.status === 'pending' ? 'Pending' : 'Outcome uncertain'}</Text>)}<Text allowFontScaling maxFontSizeMultiplier={2} style={styles.refundRemaining}>Refunded: {formatBigSats(completedRefund)}</Text>{reservedRefund > 0n ? <Text allowFontScaling maxFontSizeMultiplier={2} style={styles.refundRemaining}>Reserved: {formatBigSats(reservedRefund)}</Text> : null}<Text allowFontScaling maxFontSizeMultiplier={2} style={styles.refundRemaining}>Remaining: {formatTerminalSats(refundRemaining)} sats</Text></View> : null}
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Share PDF receipt" accessibilityState={{ disabled: sharingReceipt || !visible, busy: sharingReceipt }} disabled={sharingReceipt || !visible} onPress={() => { void shareReceipt('pdf'); }} style={styles.checkButton}>{sharingReceipt ? <ActivityIndicator size="small" color={theme.colors.bitcoin} /> : <Text allowFontScaling maxFontSizeMultiplier={2} style={styles.checkText}>Share PDF receipt</Text>}</TouchableOpacity>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Share text receipt" disabled={sharingReceipt || !visible} accessibilityState={{ disabled: sharingReceipt || !visible }} onPress={() => { void shareReceipt('text'); }} style={styles.secondaryButton}><Text allowFontScaling maxFontSizeMultiplier={2} style={styles.secondaryText}>Share text receipt</Text></TouchableOpacity>
-          {detail.restored ? <Text allowFontScaling maxFontSizeMultiplier={2} style={styles.checkError}>Restored record. Refund from the original device; this backup may omit later refunds.</Text> : <TouchableOpacity accessibilityRole="button" accessibilityLabel="Refund sale" onPress={() => setRefundOpen(true)} style={styles.secondaryButton}><Text allowFontScaling maxFontSizeMultiplier={2} style={styles.secondaryText}>Refund</Text></TouchableOpacity>}
+          <ActionButton label="Share PDF receipt" busy={sharingReceipt} disabled={!visible} onPress={() => shareReceipt('pdf')} />
+          <ActionButton secondary label="Share text receipt" disabled={sharingReceipt || !visible} onPress={() => shareReceipt('text')} />
+          {detail.restored ? <Text allowFontScaling maxFontSizeMultiplier={2} style={styles.checkError}>Restored record. Refund from the original device; this backup may omit later refunds.</Text> : <ActionButton secondary label="Refund" accessibilityLabel="Refund sale" onPress={() => setRefundOpen(true)} />}
         </> : refundState.scope !== scope || refundState.loading ? <Text allowFontScaling maxFontSizeMultiplier={2} style={styles.checkError}>Loading refund records…</Text> : null}
       </View> : null}
       {!isPaid(detail) ? <View style={styles.checkArea}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Check payment" disabled={checking} style={styles.checkButton} accessibilityState={{ busy: checking, disabled: checking }} onPress={() => { void checkPayment(); }}><Text allowFontScaling maxFontSizeMultiplier={2} style={styles.checkText}>Check payment</Text></TouchableOpacity>
+        <ActionButton label="Check payment" busy={checking} onPress={checkPayment} />
       </View> : null}
     </ScrollView> : <FlatList
       style={styles.scroll}
@@ -713,10 +714,6 @@ function makeStyles(colors: { background: string; primary: string; inversePrimar
     fieldValue: { color: colors.primary, fontFamily: 'SpaceMono-Regular', fontSize: 12, lineHeight: 20, marginTop: 9 },
     checkArea: { gap: 12, marginHorizontal: 24, marginTop: 24, alignItems: 'center' },
     checkError: { color: colors.muted, fontFamily: 'SpaceMono-Regular', fontSize: 12, lineHeight: 19, textAlign: 'center', marginBottom: 12 },
-    checkButton: { backgroundColor: colors.primary, borderRadius: 8, minHeight: 52, width: '100%', alignItems: 'center', justifyContent: 'center' },
-    checkText: { color: colors.inversePrimary, fontFamily: 'SpaceMono-Bold', fontSize: 14, textAlign: 'center' },
-    secondaryButton: { borderColor: colors.border, borderWidth: 1, borderRadius: 8, minHeight: 48, width: '100%', alignItems: 'center', justifyContent: 'center' },
-    secondaryText: { color: colors.primary, fontFamily: 'SpaceMono-Bold', fontSize: 12, textAlign: 'center' },
     refundSummary: { alignSelf: 'stretch', marginBottom: 22 },
     refundSummaryLine: { color: colors.primary, fontFamily: 'SpaceMono-Regular', fontSize: 12, marginTop: 9 },
     refundRemaining: { color: colors.muted, fontFamily: 'SpaceMono-Regular', fontSize: 12, marginTop: 12 },

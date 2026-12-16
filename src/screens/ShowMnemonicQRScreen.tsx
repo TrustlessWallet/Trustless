@@ -1,8 +1,9 @@
+import { ActionButton } from '../components/ActionButton';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useMemo, useRef, useState } from 'react';
-import { View, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
+import { View, StyleSheet, ScrollView } from 'react-native';
 import { Text } from '../components/StyledText';
-import { Feather } from '@expo/vector-icons';
+
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useTheme } from '../contexts/ThemeContext'; 
@@ -51,18 +52,8 @@ const ShowMnemonicQRScreen = () => {
                 <WalletQRCode value={mnemonic} />
             </View>
 
-            <TouchableOpacity style={styles.button} onPress={handle_continue} disabled={confirming}>
-                <View style={styles.button_content_row_centered}>
-                    <Feather
-                        name={is_backup_mode ? "check-circle" : "arrow-right-circle"}
-                        size={18}
-                        color={theme.colors.inversePrimary}
-                    />
-                    <Text style={styles.button_text}>
-                        {is_backup_mode && walletId ? 'I saved my recovery phrase' : is_backup_mode ? 'Done' : 'Check my backup'}
-                    </Text>
-                </View>
-            </TouchableOpacity>
+            <ActionButton label={is_backup_mode && walletId ? 'I saved my recovery phrase' : is_backup_mode ? 'Done' : 'Check my backup'}
+                icon={is_backup_mode ? 'check-circle' : 'arrow-right-circle'} busy={confirming} onPress={handle_continue} />
         </ScrollView>{appNotice.pill}</View>
     );
 };
@@ -83,26 +74,6 @@ const get_styles = (theme: Theme, isDark: boolean) => StyleSheet.create({
         marginBottom: 32,
     },
     qr_wrapper: { ...walletQRCardStyle(theme, isDark), marginBottom: 24 },
-    button: {
-        backgroundColor: theme.colors.primary, 
-        paddingVertical: 16,
-        paddingHorizontal: 32,
-        borderRadius: 8,
-        width: '100%',
-        alignItems: 'center'
-    },
-    button_text: {
-        color: theme.colors.inversePrimary, 
-        fontSize: 16,
-        fontWeight: '600',
-        letterSpacing: 0.5,
-    },
-    button_content_row_centered: { 
-        flexDirection: 'row', 
-        alignItems: 'center', 
-        justifyContent: 'center', 
-        gap: 8 
-    },
 });
 
 export default ShowMnemonicQRScreen;

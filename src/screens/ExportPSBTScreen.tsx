@@ -1,5 +1,6 @@
+import { ActionButton } from '../components/ActionButton';
 import React, { useState, useEffect, useMemo } from 'react';
-import { View, StyleSheet, TouchableOpacity, ActivityIndicator, ScrollView, Alert, Dimensions } from 'react-native';
+import { View, StyleSheet, ActivityIndicator, ScrollView, Dimensions } from 'react-native';
 import { Text } from '../components/StyledText';
 import QRCode from 'react-native-qrcode-svg';
 import { useNavigation, useRoute, useIsFocused, RouteProp } from '@react-navigation/native';
@@ -107,14 +108,7 @@ const ExportPSBTScreen = () => {
                 )}
             </View>
 
-            <TouchableOpacity
-                style={[styles.button, qrFrames.length === 0 && styles.buttonDisabled]}
-                onPress={handleImportScan}
-                disabled={qrFrames.length === 0}
-            >
-                <Feather name="camera" size={20} color={theme.colors.inversePrimary} />
-                <Text style={styles.buttonText}>Import signed transaction</Text>
-            </TouchableOpacity>
+            <ActionButton label="Import signed transaction" icon="camera" onPress={handleImportScan} disabled={!qrFrames.length} />
         </ScrollView>
     );
 };
@@ -171,23 +165,6 @@ const getStyles = (theme: Theme, isDark: boolean) => StyleSheet.create({
         marginTop: 16,
         textAlign: 'center',
         fontSize: 16,
-    },
-    button: {
-        backgroundColor: theme.colors.primary,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 8,
-        height: 56,
-        borderRadius: 8,
-    },
-    buttonDisabled: {
-        opacity: 0.5,
-    },
-    buttonText: {
-        color: theme.colors.inversePrimary,
-        fontSize: 16,
-        fontWeight: '600',
     },
     instructionContainer: {
         backgroundColor: theme.colors.surface,

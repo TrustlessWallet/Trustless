@@ -1,6 +1,7 @@
+import { ActionButton } from '../components/ActionButton';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, Keyboard, Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Keyboard, Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { v4 as uuidv4 } from 'uuid';
@@ -13,7 +14,7 @@ import { useWallet } from '../contexts/WalletContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { useKeyboardScroll } from '../hooks/useKeyboardScroll';
 import { authenticate_terminal_refund } from '../services/authState';
-import { formatTerminalSats, parseTerminalAmount } from '../services/terminal';
+import { parseTerminalAmount } from '../services/terminal';
 import { TerminalSale } from '../services/terminalSales';
 import { remainingTerminalRefundSats, reserveTerminalRefund, TerminalRefundAttempt, updateTerminalRefund } from '../services/terminalRefunds';
 import { getTerminalReportingRate } from '../services/terminalRates';
@@ -193,14 +194,16 @@ export default function TerminalRefundScreen({ sale, attempts, onClose, visible 
           <View style={styles.reviewRow}><Text style={styles.reviewTotal}>Total debited</Text><Text style={styles.reviewTotal}>{sats(BigInt(quote.amountSats) + BigInt(quote.feeSats))}</Text></View>
         </View>
         <Text style={styles.destinationLabel}>CUSTOMER INVOICE</Text><Text style={styles.destination} selectable>{quote.invoice}</Text>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Authorize refund" disabled={phase !== 'review'} style={styles.primaryButton} onPress={() => { void authorize(); }}>{phase === 'authorizing' || phase === 'sending' ? <ActivityIndicator accessibilityLabel="Submitting refund" size="small" color={theme.colors.bitcoin} /> : <Text style={styles.primaryText}>Authorize refund</Text>}</TouchableOpacity>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Edit refund" disabled={phase !== 'review'} style={styles.secondaryButton} onPress={() => { setQuote(null); setPhase('form'); }}><Text style={styles.secondaryText}>Edit details</Text></TouchableOpacity>
+        <ActionButton label="Authorize refund" disabled={phase !== 'review'} busy={phase === 'authorizing' || phase === 'sending'}
+          busyLabel="Submitting refund" onPress={authorize} style={{ marginTop: 26 }} />
+        <ActionButton secondary label="Edit details" accessibilityLabel="Edit refund" disabled={phase !== 'review'} style={{ marginTop: 12 }}
+          onPress={() => { setQuote(null); setPhase('form'); }} />
       </View> : <View style={styles.form}>
         <Text style={styles.fieldLabel}>CUSTOMER LIGHTNING INVOICE</Text>
         <StyledInput accessibilityLabel="Customer Lightning invoice" value={invoice} onChangeText={value => { ++pasteContext.current.revision; setInvoice(value); setOutcome(''); }} onFocus={handleInputFocus} placeholder="BOLT11 invoice" autoCapitalize="none" autoCorrect={false} spellCheck={false} editable={phase === 'form'} rightElement={<View style={{ flexDirection: 'row' }}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Scan customer invoice" disabled={phase !== 'form' || !visible} style={styles.pasteButton} onPress={() => { if (!busy.current && current(scope)) { Keyboard.dismiss(); ++pasteContext.current.revision; ++scannerRevision.current; setScannerScope(scope); } }}><Feather name="camera" size={20} color={theme.colors.primary} /></TouchableOpacity><TouchableOpacity accessibilityRole="button" accessibilityLabel="Paste invoice" accessibilityState={{ disabled: phase !== 'form' || !visible }} disabled={phase !== 'form' || !visible} onPress={() => { void pasteInvoice(); }} style={styles.pasteButton}><Feather name="clipboard" size={19} color={phase === 'form' ? theme.colors.primary : theme.colors.muted} /></TouchableOpacity></View>} />
         <Text style={styles.fieldLabel}>AMOUNT</Text>
         <StyledInput accessibilityLabel="Refund amount in sats" value={amount} onChangeText={setAmount} onFocus={handleInputFocus} keyboardType="number-pad" editable={phase === 'form'} rightElement={<Text style={styles.unit}>sats</Text>} />
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Review refund" disabled={phase !== 'form'} style={styles.primaryButton} onPress={() => { void review(); }}>{phase !== 'form' ? <ActivityIndicator accessibilityLabel="Preparing refund" size="small" color={theme.colors.bitcoin} /> : <Text style={styles.primaryText}>Review refund</Text>}</TouchableOpacity>
+        <ActionButton label="Review refund" busy={phase !== 'form'} busyLabel="Preparing refund" onPress={review} style={{ marginTop: 26 }} />
       </View> : null}
       {error ? <Text accessibilityRole="alert" style={[styles.error, { marginHorizontal: 24 }]}>{error}</Text> : null}
       {unresolved.length ? <Text style={styles.notice}>A refund has an unresolved outcome. Check it before starting another refund.</Text> : null}
@@ -245,11 +248,7 @@ function makeStyles(colors: { background: string; primary: string; inversePrimar
     unit: { color: colors.muted, fontFamily: 'SpaceMono-Bold', fontSize: 12, paddingRight: 7 },
     error: { color: colors.muted, fontFamily: 'SpaceMono-Regular', fontSize: 12, lineHeight: 19, marginTop: 18 },
     notice: { color: colors.muted, fontFamily: 'SpaceMono-Regular', fontSize: 12, lineHeight: 19, marginHorizontal: 24, marginTop: 25 },
-    primaryButton: { backgroundColor: colors.primary, borderRadius: 8, minHeight: 54, alignItems: 'center', justifyContent: 'center', marginTop: 26 },
     disabled: { opacity: 0.6 },
-    primaryText: { color: colors.inversePrimary, fontFamily: 'SpaceMono-Bold', fontSize: 14 },
-    secondaryButton: { borderColor: colors.border, borderWidth: 1, borderRadius: 8, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
-    secondaryText: { color: colors.primary, fontFamily: 'SpaceMono-Bold', fontSize: 12 },
     reviewCard: { backgroundColor: colors.surface, borderRadius: 18, padding: 20 },
     reviewRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 7, gap: 10 },
     reviewLabel: { color: colors.muted, fontFamily: 'SpaceMono-Regular', fontSize: 12 },

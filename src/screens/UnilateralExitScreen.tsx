@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/ActionButton';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Keyboard, Platform, ScrollView, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
@@ -111,8 +112,6 @@ export function UnilateralExitScreen() {
         card: { padding: 20, backgroundColor: theme.colors.surface, borderRadius: 20, gap: 16 },
         title: { fontSize: 20, fontWeight: '600', color: theme.colors.primary },
         body: { color: theme.colors.muted, fontSize: 14, lineHeight: 22 },
-        button: { backgroundColor: theme.colors.primary, padding: 16, minHeight: 52, borderRadius: theme.LAYOUT.radius, alignItems: 'center' },
-        label: { color: theme.colors.inversePrimary, fontWeight: '600' },
         error: { color: theme.colors.error, lineHeight: 22 },
         hero: { alignItems: 'center', gap: 12, paddingVertical: 12 },
         heroTitle: { fontSize: 27, fontWeight: '700', color: theme.colors.primary, textAlign: 'center' },
@@ -178,7 +177,8 @@ export function UnilateralExitScreen() {
         return () => { clearInterval(interval); subscription.remove(); };
     }, [focused, usable, activeWallet?.id]);
 
-    const button = (label: string, action: () => void, enabled = true, loading = false, section?: string) => <TouchableOpacity onLayout={section ? event => { actions.current[section] = event.nativeEvent.layout.y + event.nativeEvent.layout.height; } : undefined} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: busy || !enabled, busy: loading }} disabled={busy || !enabled} style={[styles.button, (busy || !enabled) && !loading && { opacity: 0.4 }]} onPress={action}><Text style={[styles.label, loading && { opacity: 0 }]}>{label}</Text>{loading && <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}><ActivityIndicator color={theme.colors.bitcoin} /></View>}</TouchableOpacity>;
+    const button = (label: string, action: () => void, enabled = true, loading = false, section?: string) => <ActionButton label={label} onPress={action} disabled={busy || !enabled} busy={loading}
+        onLayout={section ? event => { actions.current[section] = event.nativeEvent.layout.y + event.nativeEvent.layout.height; } : undefined} />;
     const sectionHeading = (icon: React.ComponentProps<typeof Feather>['name'], title: string) => <View style={styles.sectionHeading}><Feather name={icon} size={20} color={theme.colors.primary} /><Text style={[styles.title, { flex: 1 }]}>{title}</Text></View>;
     const amountRow = (label: string, value: bigint) => <View style={styles.amountRow}><Text style={styles.amountLabel}>{label}</Text><Text style={styles.amountValue}>{value.toLocaleString()} sats</Text></View>;
     const changeConfig = (next: Broadcaster) => { setConfig(next); setConnection(''); };
@@ -331,7 +331,7 @@ export function UnilateralExitScreen() {
                 <Text style={styles.body}>You can also export ready packages for another broadcaster. That file is unencrypted and allows anyone holding it to broadcast these signed transactions.</Text>
                 {button('Export ready packages', () => { void exportPackages(); }, usable && backupSaved && record.phase === 'active')}
                 {button('Broadcast ready steps', () => Alert.alert('Start or continue exit?', 'Ready transactions will be sent to your configured broadcaster. Confirmed steps cannot be undone.', [
-                    { text: 'Cancel', style: 'cancel' }, { text: 'Broadcast', style: 'destructive', onPress: () => execute(async () => {
+                    { text: 'Cancel', style: 'cancel' }, { text: 'Broadcast', onPress: () => execute(async () => {
                         if (!await authenticate_transaction_action('Broadcast unilateral exit')) return;
                         setRecord(await runRef.current(access => broadcastReady(access, record, config)));
                     }) },

@@ -1,15 +1,6 @@
+import { ActionButton } from '../components/ActionButton';
 import React, { useState, useEffect, useMemo } from 'react';
-import {
-    View,
-    StyleSheet,
-    TouchableOpacity,
-    ActivityIndicator,
-    Alert,
-    KeyboardAvoidingView,
-    Platform,
-    ScrollView,
-    Keyboard
-} from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ActivityIndicator, Alert, ScrollView, Keyboard } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
@@ -461,16 +452,7 @@ const TransferForm = () => {
                         </View>
 
                         {reviewStatus === 'idle' && (
-                            <TouchableOpacity
-                                style={[styles.confirmButton, (!canReview || !isLightningInitialized) && styles.buttonDisabled]}
-                                onPress={handleReview}
-                                disabled={!canReview || !isLightningInitialized}
-                            >
-                                <View style={styles.buttonContentRowCentered}>
-                                    <Feather name="eye" size={18} color={theme.colors.inversePrimary} />
-                                    <Text style={styles.buttonText}>Review withdrawal</Text>
-                                </View>
-                            </TouchableOpacity>
+                            <ActionButton label="Review withdrawal" icon="eye" onPress={handleReview} disabled={!canReview || !isLightningInitialized} />
                         )}
 
                         {reviewStatus === 'reviewing' && (
@@ -480,20 +462,7 @@ const TransferForm = () => {
                         )}
 
                         {reviewStatus === 'reviewed' && txMetrics && (
-                            <TouchableOpacity
-                                style={styles.confirmButton}
-                                onPress={handleExecuteWithdrawal}
-                                disabled={executing}
-                            >
-                                {executing ? (
-                                    <ActivityIndicator color={theme.colors.bitcoin} />
-                                ) : (
-                                    <View style={styles.buttonContentRowCentered}>
-                                        <Feather name="arrow-down-circle" size={18} color={theme.colors.inversePrimary} />
-                                        <Text style={styles.buttonText}>Confirm withdrawal</Text>
-                                    </View>
-                                )}
-                            </TouchableOpacity>
+                            <ActionButton label="Confirm withdrawal" icon="arrow-down-circle" onPress={handleExecuteWithdrawal} busy={executing} />
                         )}
                     </View>
                 </ScrollView>
@@ -699,18 +668,4 @@ const getStyles = (theme: Theme) => StyleSheet.create({
         color: theme.colors.bitcoin,
         fontWeight: 'bold',
     },
-    buttonDisabled: {
-        opacity: 0.5,
-    },
-    buttonText: {
-        color: theme.colors.inversePrimary,
-        fontSize: 16,
-        fontWeight: '600',
-    },
-    buttonContentRowCentered: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 8,
-    }
 });

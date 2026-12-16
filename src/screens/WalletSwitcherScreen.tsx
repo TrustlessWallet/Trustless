@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/ActionButton';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useMemo } from 'react';
 import { View, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, SafeAreaView } from 'react-native';
@@ -93,10 +94,7 @@ const WalletSwitcherScreen = () => {
                 style={styles.list}
             />
             <View style={styles.footer}>
-                <TouchableOpacity disabled={!!switching_to_wallet_id} style={styles.add_button} onPress={() => navigation.navigate('AddWalletOptions')}>
-                    <Feather name="plus-circle" size={20} color={theme.colors.inversePrimary} />
-                    <Text style={styles.add_button_text}>Add wallet</Text>
-                </TouchableOpacity>
+                <ActionButton label="Add wallet" icon="plus-circle" disabled={!!switching_to_wallet_id} onPress={() => navigation.navigate('AddWalletOptions')} />
             </View>
         </SafeAreaView>{appNotice.pill}</View>
     );
@@ -161,20 +159,6 @@ const get_styles = (theme: Theme) => StyleSheet.create({
         backgroundColor: theme.colors.background,
         borderTopWidth: 1,
         borderTopColor: theme.colors.border,
-    },
-    add_button: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 8,
-        backgroundColor: theme.colors.primary,
-        padding: 16,
-        borderRadius: 8,
-    },
-    add_button_text: {
-        color: theme.colors.inversePrimary,
-        fontSize: 16,
-        fontWeight: '600',
     },
 });
 

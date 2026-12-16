@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/ActionButton';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useEffect, useMemo } from 'react';
 import { ActivityIndicator, FlatList, ScrollView, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
@@ -48,9 +49,7 @@ export default function TerminalQuickItemsScreen({ error = '', errorId, catalog,
           <Text style={[styles.emptyTitle, { color: theme.colors.muted }]}>No items yet</Text>
         </View>
         <View style={[styles.footer, { paddingBottom: Math.max(16, insets.bottom) }]}>
-          <TouchableOpacity accessibilityRole="button" disabled={busy} onPress={onCreate} style={[styles.create, { backgroundColor: theme.colors.primary }]}>
-            <Text style={{ color: theme.colors.inversePrimary, fontSize: 16, fontWeight: '700' }}>Add the first item</Text>
-          </TouchableOpacity>
+          <ActionButton label="Add the first item" disabled={busy} onPress={onCreate} />
           <Text style={[styles.hint, { color: theme.colors.muted }]}>You can add more items in Terminal settings</Text>
         </View>
       </ScrollView> : <FlatList data={rows} keyExtractor={item => item.id} extraData={{ lines, unit, busy, stackControls }} initialNumToRender={8} maxToRenderPerBatch={8} windowSize={5} style={styles.scroll} contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} contentContainerStyle={[styles.list, !rows.length && styles.emptyList, { paddingBottom: rows.length ? Math.max(12, insets.bottom) : 0 }]}
@@ -85,7 +84,6 @@ const styles = StyleSheet.create({
   emptyMessage: { flexGrow: 1, justifyContent: 'center' },
   footer: { paddingTop: 12 },
   emptyTitle: { fontSize: 16, lineHeight: 24, textAlign: 'center' },
-  create: { minHeight: 56, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   hint: { fontSize: 12, textAlign: 'center', marginTop: 12 },
   root: { flex: 1 },
   feedback: { paddingHorizontal: 24, paddingTop: 12, justifyContent: 'center' }, feedbackText: { fontSize: 12, lineHeight: 18 },

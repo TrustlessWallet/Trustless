@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/ActionButton';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActionSheetIOS, ActivityIndicator, Alert, Image, Keyboard, Modal, Platform, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
@@ -157,7 +158,7 @@ export default function TerminalReceiptSettingsScreen({ walletId, network, onClo
   const deleteTemplate = (template: TerminalReceiptTemplate) => {
     if (!canEdit() || !libraryReady) return;
     const epoch = context.current.epoch;
-    Alert.alert('Delete template?', template.name, [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: () => { if (context.current.epoch === epoch) void changeTemplate('delete', template); } }]);
+    Alert.alert('Delete template?', template.name, [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', onPress: () => { if (context.current.epoch === epoch) void changeTemplate('delete', template); } }]);
   };
   const chooseLogo = async () => {
     appNotice.dismiss();
@@ -258,7 +259,8 @@ export default function TerminalReceiptSettingsScreen({ walletId, network, onClo
         {templateError ? <Text accessibilityRole="alert" style={styles.message}>{templateError}</Text> : null}
       </View>
       {error ? <Text accessibilityRole="alert" style={styles.message}>{error}</Text> : null}
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Save receipt settings" accessibilityState={{ disabled: busy || preparingLogo || naming || !dirty, busy }} disabled={busy || preparingLogo || naming || !dirty} onPress={() => { void save(); }} style={[styles.save, styles.settingsSave, !dirty && styles.disabled]}>{pendingAction === 'settings' ? <ActivityIndicator size="small" color={theme.colors.bitcoin} /> : <Text style={styles.saveText}>Save</Text>}</TouchableOpacity>
+      <ActionButton label="Save" accessibilityLabel="Save receipt settings" disabled={busy || preparingLogo || naming || !dirty}
+        busy={pendingAction === 'settings'} onPress={save} style={styles.settingsSave} />
     </ScrollView>
     </>}
   </View>
@@ -269,7 +271,8 @@ export default function TerminalReceiptSettingsScreen({ walletId, network, onClo
       <Text style={styles.label}>Template name</Text>
       <StyledInput accessibilityLabel="Receipt template name" value={templateName} maxLength={40} autoFocus editable={!busy} autoCorrect={false} returnKeyType="done" onChangeText={value => { setTemplateName(value); setTemplateError(''); }} onSubmitEditing={() => { if (templateName.trim()) void changeTemplate('create'); }} />
       {templateError ? <Text accessibilityRole="alert" style={styles.message}>{templateError}</Text> : null}
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Save receipt template" accessibilityState={{ disabled: busy || preparingLogo || !templateName.trim(), busy: pendingAction === 'template' }} disabled={busy || preparingLogo || !templateName.trim()} onPress={() => { void changeTemplate('create'); }} style={[styles.save, !templateName.trim() && styles.disabled]}>{pendingAction === 'template' ? <ActivityIndicator size="small" color={theme.colors.bitcoin} /> : <Text style={styles.saveText}>Save template</Text>}</TouchableOpacity>
+      <ActionButton label="Save template" accessibilityLabel="Save receipt template" disabled={busy || preparingLogo || !templateName.trim()}
+        busy={pendingAction === 'template'} onPress={() => changeTemplate('create')} style={{ marginTop: 24 }} />
       </ScrollView>
       {templateNotice.pill}
     </View>
@@ -295,7 +298,7 @@ function makeStyles(colors: { background: string; primary: string; inversePrimar
     details: { borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.border, paddingVertical: 16 }, detailsText: { color: colors.muted, fontSize: 12 },
     message: { color: colors.muted, fontSize: 12, marginTop: 12 },
     settingsSave: { marginTop: 12 },
-    save: { minHeight: 50, borderRadius: 8, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', marginTop: 24 }, saveText: { color: colors.inversePrimary, fontFamily: 'SpaceMono-Bold', fontSize: 14 }, disabled: { opacity: 0.4 },
+    disabled: { opacity: 0.4 },
     loading: { paddingTop: 30, alignItems: 'center' }, failure: { paddingHorizontal: 24, paddingTop: 20 }, retry: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' }, retryText: { color: colors.primary, fontFamily: 'SpaceMono-Bold', fontSize: 12 },
   });
 }

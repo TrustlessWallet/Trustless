@@ -1,17 +1,16 @@
+import { ActionButton } from '../components/ActionButton';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useMemo, useRef } from 'react';
-import { View, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator, TextInput, Keyboard } from 'react-native';
+import { View, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, TextInput, Keyboard } from 'react-native';
 import { Text } from '../components/StyledText';
 import { StyledInput } from '../components/StyledInput';
-import { Feather } from '@expo/vector-icons';
+
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types';
 import { useWallet } from '../contexts/WalletContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { Theme } from '../constants/theme';
-
-
 import { NETWORK_NAME } from '../constants/network';
 import { confirmWalletBackup } from '../services/firstLaunchWallet';
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'VerifyMnemonic'>;
@@ -112,16 +111,7 @@ const VerifyMnemonicScreen = () => {
                 ))}
             </ScrollView>
             <View style={styles.footer}>
-                <TouchableOpacity style={[styles.button, loading && styles.buttonDisabled]} onPress={handleVerify} disabled={loading}>
-                    {loading ? (
-                         <ActivityIndicator color={theme.colors.bitcoin} />
-                    ) : (
-                        <View style={styles.buttonContentRowCentered}>
-                            <Feather name="check-circle" size={18} color={theme.colors.inversePrimary} />
-                            <Text style={styles.buttonText}>Create wallet</Text>
-                        </View>
-                    )}
-                </TouchableOpacity>
+                <ActionButton label="Create wallet" icon="check-circle" busy={loading} onPress={handleVerify} style={{ marginTop: 8 }} />
             </View>
         </KeyboardAvoidingView>{appNotice.pill}</View>
     );
@@ -153,28 +143,6 @@ const getStyles = (theme: Theme) => StyleSheet.create({
       color: theme.colors.primary,
       marginBottom: 8,
       fontWeight: '500'
-    },
-    button: {
-      backgroundColor: theme.colors.primary,
-      paddingVertical: 16,
-      borderRadius: 8,
-      marginTop: 8,
-      minHeight: 56
-    },
-    buttonDisabled: {
-        opacity: 0.5
-    },
-    buttonText: {
-      color: theme.colors.inversePrimary,
-      fontSize: 16,
-      fontWeight: '600',
-      textAlign: 'center'
-    },
-    buttonContentRowCentered: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 8
     },
 });
 export default VerifyMnemonicScreen;

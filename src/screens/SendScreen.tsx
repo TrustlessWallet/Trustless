@@ -1,7 +1,8 @@
 import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useEffect, useMemo } from 'react';
-import { View, StyleSheet, TouchableOpacity, Alert, ActivityIndicator, ScrollView, TextInput, Keyboard } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Alert, ScrollView, TextInput, Keyboard } from 'react-native';
 import { Text } from '../components/StyledText';
+import { ActionButton } from '../components/ActionButton';
 import { StyledInput } from '../components/StyledInput';
 import { useNavigation, useIsFocused, useRoute, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -839,20 +840,9 @@ const SendScreen = () => {
                         )}
                     </View>
 
-                    <TouchableOpacity
-                        onPress={handleConfirmPress}
-                        style={[styles.sendButton, (loading || !is_onchain_form_valid) && styles.buttonDisabled]}
-                        disabled={loading || !is_onchain_form_valid}
-                    >
-                        {loading ? <ActivityIndicator color={theme.colors.bitcoin} /> : (
-                            <View style={styles.buttonContentRowCentered}>
-                                <Feather name={isWatchOnly ? "upload" : "arrow-up-circle"} size={18} color={theme.colors.inversePrimary} />
-                                <Text style={styles.sendButtonText}>
-                                    {isWatchOnly ? 'Export transaction' : 'View transaction'}
-                                </Text>
-                            </View>
-                        )}
-                    </TouchableOpacity>
+                    <ActionButton label={isWatchOnly ? 'Export transaction' : 'View transaction'}
+                        icon={isWatchOnly ? 'upload' : 'arrow-up-circle'} onPress={handleConfirmPress}
+                        disabled={!is_onchain_form_valid} busy={loading} />
                 </>
             ) : (
                 <>
@@ -884,7 +874,7 @@ const SendScreen = () => {
                     </View>
 
                     {!!resolutionError && resolvedLightningInput === currentLightningInput && (
-                        <View style={{ marginBottom: 12 }}>
+                        <View accessibilityRole="alert" style={{ marginBottom: 12 }}>
                             <Text style={{ color: theme.colors.error }}>{resolutionError}</Text>
                             <TouchableOpacity onPress={() => setResolutionRetry(value => value + 1)} accessibilityRole="button" accessibilityLabel="Retry recipient resolution" style={{ minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' }}>
                                 <Text style={{ color: theme.colors.primary }}>Retry</Text>
@@ -917,18 +907,8 @@ const SendScreen = () => {
                         </View>
                     </View>
 
-                    <TouchableOpacity
-                        onPress={() => handlePayLightning()}
-                        style={[styles.sendButton, { marginTop: 8 }, (loading || !canPayLightning || !lnAmount) && styles.buttonDisabled]}
-                        disabled={loading || !canPayLightning || !lnAmount}
-                    >
-                        {loading ? <ActivityIndicator color={theme.colors.bitcoin} /> : (
-                            <View style={styles.buttonContentRowCentered}>
-                                <Feather name="zap" size={18} color={theme.colors.inversePrimary} />
-                                <Text style={styles.sendButtonText}>Pay invoice</Text>
-                            </View>
-                        )}
-                    </TouchableOpacity>
+                    <ActionButton label="Pay invoice" icon="zap" onPress={() => handlePayLightning()}
+                        style={{ marginTop: 8 }} disabled={!canPayLightning || !lnAmount} busy={loading} />
                 </>
             )}
         </ScrollView>{appNotice.pill}</View>
@@ -1000,10 +980,7 @@ const getStyles = (theme: Theme, isDark: boolean) => StyleSheet.create({
     feeEstimateRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 16, marginTop: 8 },
     feeEstimateText: { fontSize: 14, color: theme.colors.muted },
     feeEstimateContent: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    sendButton: { backgroundColor: theme.colors.primary, paddingVertical: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center', minHeight: 56 },
     buttonDisabled: { opacity: 0.5 },
-    sendButtonText: { color: theme.colors.inversePrimary, fontSize: 16, fontWeight: '600' },
-    buttonContentRowCentered: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
     orangeSymbol: { color: theme.colors.bitcoin, fontWeight: 'bold' },
     feeSelectorContainer: {
         marginBottom: 16,

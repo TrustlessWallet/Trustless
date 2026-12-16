@@ -7,7 +7,7 @@ interface TextProps extends React.ComponentProps<typeof DefaultText> {
 }
 
 export function Text(props: TextProps) {
-  const { theme, isDark } = useTheme();
+  const { theme } = useTheme();
   const { style, ...otherProps } = props;
 
   const flatStyle = StyleSheet.flatten(style);
@@ -38,7 +38,8 @@ export function Text(props: TextProps) {
 
   return (
     <DefaultText
-      allowFontScaling={false}
+      allowFontScaling
+      maxFontSizeMultiplier={1.25}
       style={[
         { 
           color: theme.colors.primary, 

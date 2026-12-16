@@ -82,7 +82,6 @@ const WalletOptionsScreen = () => {
                 { text: "Cancel", style: "cancel" },
                 {
                     text: "Remove",
-                    style: "destructive",
                     onPress: async () => {
     appNotice.dismiss();
                         try {
@@ -159,7 +158,8 @@ const WalletOptionsScreen = () => {
                     <View style={styles.row_wrapper}>
                         <TouchableOpacity style={styles.row} onPress={handle_remove_wallet}>
                             <View style={styles.row_left}>
-                                <Text style={[styles.row_label, styles.delete_text]}>Delete wallet</Text>
+                                <Feather name="trash-2" size={18} color={theme.colors.primary} />
+                                <Text style={styles.row_label}>Delete wallet</Text>
                             </View>
                             <Feather name="chevron-right" size={24} color={theme.colors.primary} />
                         </TouchableOpacity>
@@ -237,9 +237,6 @@ const get_styles = (theme: Theme) => StyleSheet.create({
     },
     row_label: {
         fontSize: 16,
-        color: theme.colors.muted,
-    },
-    delete_text: {
         color: theme.colors.muted,
     },
 });

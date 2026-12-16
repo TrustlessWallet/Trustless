@@ -1,16 +1,7 @@
+import { ActionButton } from '../components/ActionButton';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useEffect, useMemo } from 'react';
-import {
-    View,
-    StyleSheet,
-    TouchableOpacity,
-    ActivityIndicator,
-    TextInput,
-    Alert,
-    Platform,
-    ScrollView,
-    Keyboard
-} from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ActivityIndicator, TextInput, Alert, ScrollView, Keyboard } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
@@ -296,12 +287,10 @@ const TransferForm = () => {
                 <Text style={styles.loadingText}>
                     {isLightningInitialized ? 'Couldn’t load the top-up address and fees.' : 'Couldn’t connect to Lightning.'}
                 </Text>
-                <TouchableOpacity style={styles.confirmButton} onPress={() => {
+                <ActionButton label="Try again" style={{ marginHorizontal: 24 }} onPress={() => {
                     if (isLightningInitialized) setRetry(value => value + 1);
                     else void retryLightning().catch(() => appNotice.show('Couldn’t reconnect to Lightning.'));
-                }}>
-                    <Text style={styles.buttonText}>Try again</Text>
-                </TouchableOpacity>
+                }} />
                 {appNotice.pill}
             </SafeAreaView>
         );
@@ -447,16 +436,7 @@ const TransferForm = () => {
                         </View>
 
                         {reviewStatus === 'idle' && (
-                            <TouchableOpacity
-                                style={[styles.confirmButton, (!canReview || !isLightningInitialized) && styles.buttonDisabled]}
-                                onPress={handleReview}
-                                disabled={!canReview || !isLightningInitialized}
-                            >
-                                <View style={styles.buttonContentRowCentered}>
-                                    <Feather name="eye" size={18} color={theme.colors.inversePrimary} />
-                                    <Text style={styles.buttonText}>Review top-up</Text>
-                                </View>
-                            </TouchableOpacity>
+                            <ActionButton label="Review top-up" icon="eye" onPress={handleReview} disabled={!canReview || !isLightningInitialized} />
                         )}
 
                         {reviewStatus === 'reviewing' && (
@@ -466,20 +446,7 @@ const TransferForm = () => {
                         )}
 
                         {reviewStatus === 'reviewed' && txMetrics && (
-                            <TouchableOpacity
-                                style={styles.confirmButton}
-                                onPress={handleExecuteTopUp}
-                                disabled={executing}
-                            >
-                                {executing ? (
-                                    <ActivityIndicator color={theme.colors.bitcoin} />
-                                ) : (
-                                    <View style={styles.buttonContentRowCentered}>
-                                        <Feather name="arrow-up-circle" size={18} color={theme.colors.inversePrimary} />
-                                        <Text style={styles.buttonText}>Confirm top-up</Text>
-                                    </View>
-                                )}
-                            </TouchableOpacity>
+                            <ActionButton label="Confirm top-up" icon="arrow-up-circle" onPress={handleExecuteTopUp} busy={executing} />
                         )}
                     </View>
 
@@ -668,20 +635,6 @@ const getStyles = (theme: Theme) => StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         minHeight: 56,
-    },
-    buttonDisabled: {
-        opacity: 0.5,
-    },
-    buttonText: {
-        color: theme.colors.inversePrimary,
-        fontSize: 16,
-        fontWeight: '600',
-    },
-    buttonContentRowCentered: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 8,
     },
     staticErrorContainer: {
         minHeight: 24,

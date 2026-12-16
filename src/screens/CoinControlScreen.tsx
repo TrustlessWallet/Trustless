@@ -1,3 +1,4 @@
+import { ActionButton } from '../components/ActionButton';
 import React, { useState, useEffect, useMemo } from 'react';
 import { View, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, SafeAreaView } from 'react-native';
 import { Text } from '../components/StyledText';
@@ -152,19 +153,8 @@ const CoinControlScreen = () => {
         }
       />
       <View style={styles.footer}>
-        <TouchableOpacity 
-          style={styles.autoButton} 
-          onPress={handleAutomaticSelection}
-        >
-            <Text style={styles.autoButtonText}>Automatic selection</Text>
-        </TouchableOpacity>
-        <TouchableOpacity 
-          style={[styles.confirmButton, !canConfirm && styles.buttonDisabled]} 
-          onPress={handleConfirmSelection} 
-          disabled={!canConfirm}
-        >
-            <Text style={styles.confirmButtonText}>Use selected coins</Text>
-        </TouchableOpacity>
+        <ActionButton secondary label="Automatic selection" onPress={handleAutomaticSelection} style={{ marginBottom: 12 }} />
+        <ActionButton label="Use selected coins" disabled={!canConfirm} onPress={handleConfirmSelection} />
       </View>
     </SafeAreaView>
   );
@@ -265,33 +255,6 @@ const getStyles = (theme: Theme, isDark: boolean) => StyleSheet.create({
     backgroundColor: theme.colors.background, 
     borderTopWidth: 1,
     borderTopColor: theme.colors.border,
-  },
-  autoButton: {
-    paddingVertical: 16,
-    alignItems: 'center',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    marginBottom: 12, 
-  },
-  autoButtonText: {
-    color: theme.colors.primary,
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  confirmButton: {
-    backgroundColor: theme.colors.primary, 
-    borderRadius: 8,
-    padding: 16,
-    alignItems: 'center',
-  },
-  confirmButtonText: {
-    color: theme.colors.inversePrimary, 
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  buttonDisabled: {
-    opacity: 0.5, 
   },
   orangeSymbol: {
     color: theme.colors.bitcoin, 
