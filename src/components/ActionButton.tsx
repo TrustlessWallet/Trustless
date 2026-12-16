@@ -1,7 +1,9 @@
-import React, { useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
+  Animated,
+  useAnimatedValue,
   Platform,
   StyleSheet,
   TouchableOpacity,
@@ -30,28 +32,49 @@ type Props = {
 // solid surfaces so the action is usable before layout or native responses.
 const subscribers = new Set<() => void>();
 let glassEnabled = false;
+let motionEnabled = false;
 let stop: (() => void) | undefined;
-const snapshot = () => glassEnabled;
+const snapshot = () => (glassEnabled ? (motionEnabled ? 'lift' : 'glass') : 'flat');
 function subscribe(listener: () => void) {
   if (Platform.OS !== 'ios' || !(parseInt(String(Platform.Version), 10) >= 26)) return () => {};
   subscribers.add(listener);
   if (subscribers.size === 1) {
-    let pending = true;
-    const update = (reduced: boolean) => {
-      pending = false;
-      glassEnabled = !reduced;
-      subscribers.forEach((notify) => notify());
+    const watch = (
+      event: 'reduceTransparencyChanged' | 'reduceMotionChanged',
+      read: Promise<boolean>,
+      apply: (enabled: boolean) => void
+    ) => {
+      let pending = true;
+      const update = (reduced: boolean) => {
+        pending = false;
+        apply(!reduced);
+        subscribers.forEach((notify) => notify());
+      };
+      const token = AccessibilityInfo.addEventListener(event, update);
+      void read
+        .then((value) => {
+          if (pending) update(value);
+        })
+        .catch(() => {});
+      return () => {
+        pending = false;
+        token.remove();
+      };
     };
-    const token = AccessibilityInfo.addEventListener('reduceTransparencyChanged', update);
-    void AccessibilityInfo.isReduceTransparencyEnabled()
-      .then((value) => {
-        if (pending) update(value);
-      })
-      .catch(() => {});
+    const stopGlass = watch(
+      'reduceTransparencyChanged',
+      AccessibilityInfo.isReduceTransparencyEnabled(),
+      (enabled) => {
+        glassEnabled = enabled;
+      }
+    );
+    const stopMotion = watch('reduceMotionChanged', AccessibilityInfo.isReduceMotionEnabled(), (enabled) => {
+      motionEnabled = enabled;
+    });
     stop = () => {
-      pending = false;
-      glassEnabled = false;
-      token.remove();
+      stopGlass();
+      stopMotion();
+      glassEnabled = motionEnabled = false;
     };
   }
   return () => {
@@ -82,7 +105,7 @@ export function ActionButton({
     theme: { colors },
     isDark,
   } = useTheme();
-  const glass = useSyncExternalStore(subscribe, snapshot);
+  const mode = useSyncExternalStore(subscribe, snapshot);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const blocked = disabled || busy;
   const foreground = secondary ? colors.primary : colors.inversePrimary;
@@ -92,20 +115,33 @@ export function ActionButton({
     if (width !== size.width || (!busy && height !== size.height)) setSize({ width, height });
   };
 
-  // Keep the text, hit target and footprint independent of SwiftUI. The
-  // opaque primary base keeps the foreground legible over busy backgrounds.
+  // SwiftUI's interactive effect would expand just the glass, leaving a
+  // second silhouette behind. Lift the entire control with one native transform.
+  const scale = useAnimatedValue(1);
+  const lift = mode === 'lift' && !blocked && size.width > 0 && size.height > 0;
+  useEffect(() => {
+    if (!lift) scale.setValue(1);
+  }, [lift, scale]);
+  const animatePress = (pressed: boolean) => {
+    Animated.timing(scale, {
+      toValue: pressed ? 1.025 : 1,
+      duration: pressed ? 95 : 155,
+      useNativeDriver: true,
+    }).start();
+  };
+
   let surface = null;
-  if (glass && size.width > 0 && size.height > 0) {
+  if (mode !== 'flat' && size.width > 0 && size.height > 0) {
     const { GlassView } = require('./GlassView') as typeof import('./GlassView');
     surface = (
-      <View pointerEvents="none" style={StyleSheet.absoluteFill} accessibilityElementsHidden>
+      <View pointerEvents="none" style={styles.surface} accessibilityElementsHidden>
         <GlassView
           width={size.width}
           height={size.height}
           borderRadius={radius}
           variant={secondary ? 'clear' : 'regular'}
           tintColor={secondary ? 'transparent' : colors.primary}
-          interactive={!blocked}
+          interactive={false}
           style={styles.glass}
         />
       </View>
@@ -119,7 +155,9 @@ export function ActionButton({
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: blocked, busy }}
       disabled={blocked}
-      activeOpacity={0.78}
+      activeOpacity={lift ? 1 : 0.78}
+      onPressIn={lift ? () => animatePress(true) : undefined}
+      onPressOut={lift ? () => animatePress(false) : undefined}
       onLayout={measure}
       onPress={() => onPress()}
       style={[
@@ -128,6 +166,7 @@ export function ActionButton({
         busy && size.height > 56 && { minHeight: size.height },
         disabled && !busy && styles.disabled,
         style,
+        lift && { transform: [{ scale }] },
       ]}
     >
       {surface}
@@ -162,6 +201,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   label: { fontFamily: 'SpaceMono-Bold', fontSize: 16, lineHeight: 24, textAlign: 'center', flexShrink: 1 },
+  surface: { ...StyleSheet.absoluteFill, borderRadius: radius, overflow: 'hidden' },
   glass: { shadowOpacity: 0 },
   outline: { ...StyleSheet.absoluteFill, borderRadius: radius, borderWidth: 1 },
   disabled: { opacity: 0.45 },
