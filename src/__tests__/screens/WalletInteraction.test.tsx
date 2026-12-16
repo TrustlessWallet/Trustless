@@ -1,5 +1,4 @@
 import ManageLiquidityScreen from '../../screens/ManageLiquidityScreen';
-jest.mock('../../components/SmallNativeSheetOutline', () => () => null);
 import React from 'react';
 import { render, fireEvent, waitFor } from '@testing-library/react-native';
 import WalletScreen from '../../screens/WalletScreen';
