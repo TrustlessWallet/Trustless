@@ -75,7 +75,7 @@ it('does not present a failed lookup as a zero-value outgoing transaction', asyn
   });
   const screen = render(<TransactionDetailsScreen />, { wrapper });
   fireEvent.press(await screen.findByText('Retry'));
-  await screen.findByText('Completed');
+  await screen.findByText('Confirmed');
   expect(screen.getAllByText('Unknown').length).toBeGreaterThan(0);
   expect(screen.queryByText('0 sats')).toBeNull();
   expect(screen.queryByText('0')).toBeNull();

@@ -300,3 +300,54 @@ it('keeps the transaction divider and empty text after loading finishes', async 
     expect(StyleSheet.flatten(screen.getByTestId('wallet-transactions').props.ListHeaderComponent.props.style).borderBottomWidth).toBe(1);
     expect(screen.queryByText('See full transaction history')).toBeNull();
 });
+
+it('keeps long watch-only names accessible without offering a Lightning or Terminal switch', async () => {
+    const wallet = (useWallet as jest.Mock)();
+    const name = 'Savings account with a long name • 2026';
+    (useWallet as jest.Mock).mockReturnValue({ ...wallet, activeWallet: { ...wallet.activeWallet, name, type: 'watch-only' } });
+    (AsyncStorage.getItem as jest.Mock).mockResolvedValue('Lightning');
+    const view = render(<WalletScreen />);
+    await act(async () => {});
+    expect(view.getByText('Watch-only')).toBeTruthy();
+    expect(view.queryByLabelText('Switch to Lightning')).toBeNull();
+    expect(view.queryByLabelText('Open terminal')).toBeNull();
+    expect(view.getByText(name).props.ellipsizeMode).toBe('middle');
+    fireEvent.press(view.getByLabelText(`Switch wallet, ${name}`));
+    expect(navigate).toHaveBeenCalledWith('WalletSwitcher');
+});
+
+it('does not present wallet setup or the old amount during a wallet switch', async () => {
+    const wallet = (useWallet as jest.Mock)();
+    const view = render(<WalletScreen />);
+    await act(async () => {});
+    (useWallet as jest.Mock).mockReturnValue({ ...wallet, activeWallet: null, isWalletSwitching: true });
+    view.rerender(<WalletScreen />);
+    expect(view.queryByText('Create a new wallet')).toBeNull();
+    expect(view.queryByTestId('wallet-transactions')).toBeNull();
+});
+
+it('explains NFC only in Lightning and keeps a regular Send tap unchanged', async () => {
+    const view = render(<WalletScreen />);
+    await act(async () => {});
+    expect(view.queryByText('Hold Send to pay with NFC')).toBeNull();
+    fireEvent.press(view.getByLabelText('Switch to Lightning'));
+    expect(view.getByText('Hold Send to pay with NFC')).toBeTruthy();
+    fireEvent.press(view.getByLabelText('Send'));
+    expect(navigate).toHaveBeenCalledWith('Send', { mode: 'lightning' });
+    expect(scanLightningInvoice).not.toHaveBeenCalled();
+});
+
+it('shows cached activity while offline and masks the row and balance together', async () => {
+    const wallet = (useWallet as jest.Mock)();
+    (useWallet as jest.Mock).mockReturnValue({ ...wallet, balanceFetchStatus: 'paused' });
+    (AsyncStorage.getItem as jest.Mock).mockResolvedValue('true');
+    mockTransactions = [{ txid: 'cached', type: 'receive', vin: [], amount: 12500, status: { confirmed: true, block_time: 1 } }];
+    const view = render(<WalletScreen />);
+    await act(async () => {});
+    expect(view.getByText('Offline')).toBeTruthy();
+    expect(view.getByText('Confirmed')).toBeTruthy();
+    expect(view.getAllByText('*******')).toHaveLength(2);
+    expect(view.queryByText(/0\.00012500/)).toBeNull();
+    fireEvent.press(view.getByText('Confirmed'));
+    expect(navigate).toHaveBeenCalledWith('TransactionDetails', { transaction: mockTransactions[0] });
+});

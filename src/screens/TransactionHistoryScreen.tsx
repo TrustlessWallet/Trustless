@@ -1,15 +1,13 @@
-import { transactionCounterparty } from '../constants/format';
+import TransactionRow from '../components/TransactionRow';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
-import { ActivityIndicator, Alert, FlatList, RefreshControl, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { useBalanceVisibility } from '../hooks/useBalanceVisibility';
-import { Feather } from '@expo/vector-icons';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RouteProp, useIsFocused, useNavigation, useRoute } from '@react-navigation/native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '../components/StyledText';
-import { formatBitcoinAddressShort } from '../constants/format';
 import { Theme } from '../constants/theme';
 import { useTheme } from '../contexts/ThemeContext';
 import { useWallet } from '../contexts/WalletContext';
@@ -19,14 +17,6 @@ import { LightningTransaction, RootStackParamList, Transaction } from '../types'
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'TransactionHistory'>;
 type HistoryRouteProp = RouteProp<RootStackParamList, 'TransactionHistory'>;
-
-const btcFormatter = new Intl.NumberFormat('en-US', {
-  maximumFractionDigits: 8,
-  minimumFractionDigits: 8,
-});
-
-const formatBalance = (sats: number) =>
-  btcFormatter.format((sats || 0) / 100000000).replace(/,/g, ' ');
 
 const TransactionHistoryScreen = () => {
   const navigation = useNavigation<NavigationProp>();
@@ -116,71 +106,17 @@ const TransactionHistoryScreen = () => {
     moreRef.current = true;
     setLoadingMore(true);
     try { await loadMoreLightningTransactions(); }
-    catch (error) {
-      if (epoch === epochRef.current) Alert.alert('History unavailable', error instanceof Error ? error.message : 'Please try again.');
+    catch {
+      if (epoch === epochRef.current) appNotice.show('Couldn’t load older payments. Try again.');
     } finally {
       if (epoch === epochRef.current) { moreRef.current = false; setLoadingMore(false); }
     }
   };
 
-  const renderItem = useCallback(({ item }: { item: Transaction | LightningTransaction }) => {
-    if ('paymentHash' in item) {
-      const transaction = item;
-      const isSend = transaction.type === 'send';
-      const amountSats = Math.floor(transaction.amountMsat / 1000);
-
-      return (
-        <TouchableOpacity
-          style={styles.transactionRow}
-          onPress={() => navigation.navigate('TransactionDetails', { transaction })}
-        >
-          <Feather name={isSend ? 'arrow-up' : 'arrow-down'} size={24} color={theme.colors.primary} style={styles.icon} />
-          <View style={styles.details}>
-            <Text style={styles.type}>{isSend ? 'Send' : 'Receive'}</Text>
-            <Text style={styles.address} numberOfLines={1} ellipsizeMode="middle">
-              {transaction.description || 'Lightning payment'}
-            </Text>
-            <Text style={styles.date}>{new Date(transaction.paymentTime * 1000).toLocaleString()}</Text>
-          </View>
-          <View style={styles.amountContainer}>
-            <Text style={styles.amount}>
-              {hideBalance ? '*******' : <>{isSend ? '-' : '+'} {formatBalance(amountSats)} <Text style={styles.bitcoin}>₿</Text></>}
-            </Text>
-            <Text style={styles.status}>
-              {transaction.status === 'complete' ? 'Complete' : transaction.status === 'failed' ? 'Failed' : 'Pending'}
-            </Text>
-          </View>
-        </TouchableOpacity>
-      );
-    }
-
-    const transaction = item;
-    const isSend = transaction.type === 'send';
-    const otherAddress = transactionCounterparty(transaction, walletAddresses);
-    const date = transaction.status.block_time
-      ? new Date(transaction.status.block_time * 1000).toLocaleString()
-      : 'Pending confirmation';
-
-    return (
-      <TouchableOpacity
-        style={styles.transactionRow}
-        onPress={() => navigation.navigate('TransactionDetails', { transaction })}
-      >
-        <Feather name={isSend ? 'arrow-up' : 'arrow-down'} size={24} color={theme.colors.primary} style={styles.icon} />
-        <View style={styles.details}>
-          <Text style={styles.type}>{isSend ? 'Send' : 'Receive'}</Text>
-          <Text style={styles.address}>{isSend ? 'To' : 'From'} {formatBitcoinAddressShort(otherAddress || 'Unknown')}</Text>
-          <Text style={styles.date}>{date}</Text>
-        </View>
-        <View style={styles.amountContainer}>
-          <Text style={styles.amount}>
-            {hideBalance ? '*******' : <>{isSend ? '-' : '+'} {formatBalance(transaction.amount)} <Text style={styles.bitcoin}>₿</Text></>}
-          </Text>
-          <Text style={styles.status}>{transaction.status.confirmed ? 'Confirmed' : 'Pending'}</Text>
-        </View>
-      </TouchableOpacity>
-    );
-  }, [hideBalance, navigation, styles, theme.colors.primary, walletAddresses]);
+  const renderItem = useCallback(({ item }: { item: Transaction | LightningTransaction }) => (
+    <TransactionRow transaction={item} addresses={walletAddresses} hidden={hideBalance}
+      onPress={() => navigation.navigate('TransactionDetails', { transaction: item })} />
+  ), [hideBalance, navigation, walletAddresses]);
 
   return (
     <View style={{ flex: 1 }}><SafeAreaView style={styles.container} edges={['left', 'right']}>
@@ -213,16 +149,6 @@ const TransactionHistoryScreen = () => {
 const getStyles = (theme: Theme) => StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.colors.background },
   content: { flexGrow: 1 },
-  transactionRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 20, borderBottomWidth: 1, borderColor: theme.colors.border },
-  icon: { marginRight: 16 },
-  details: { flex: 1, gap: 4 },
-  type: { fontSize: 16, color: theme.colors.primary },
-  address: { fontSize: 14, color: theme.colors.muted, fontFamily: 'monospace' },
-  date: { fontSize: 14, color: theme.colors.muted },
-  amountContainer: { alignItems: 'flex-end' },
-  amount: { fontSize: 16, color: theme.colors.primary },
-  status: { fontSize: 14, color: theme.colors.muted },
-  bitcoin: { color: theme.colors.bitcoin },
   loading: { marginTop: 40 },
   empty: { textAlign: 'center', paddingVertical: 40, fontSize: 16, color: theme.colors.muted },
 });

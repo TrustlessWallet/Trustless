@@ -230,6 +230,9 @@ interface WalletContextType {
     lastRefreshTime: number;
     triggerRefresh: (mode?: 'lightning' | 'onchain' | 'all') => Promise<void>;
     isWalletSwitching: boolean;
+    balanceFetchStatus: 'fetching' | 'paused' | 'idle';
+    balanceSyncFailed: boolean;
+    balanceUpdatedAt: number;
     lightningSyncing: boolean;
     lightningSyncError: string | null;
     lightningLastSyncedAt: number | null;
@@ -450,7 +453,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         });
     };
 
-    const { data: syncedWalletData } = useWalletBalanceSync(networkReady ? activeWallet?.id : undefined, networkReady ? activeWalletAddresses : []);
+    const { data: syncedWalletData, fetchStatus: balanceFetchStatus, isError: balanceSyncFailed, dataUpdatedAt: balanceUpdatedAt } = useWalletBalanceSync(networkReady ? activeWallet?.id : undefined, networkReady ? activeWalletAddresses : []);
 
     useEffect(() => {
         if (syncedWalletData && activeWallet) {
@@ -2264,6 +2267,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
         isLightningInitialized,
         isWalletSwitching,
+        balanceFetchStatus, balanceSyncFailed, balanceUpdatedAt,
         lightningSyncing,
         lightningSyncError,
         lightningLastSyncedAt,

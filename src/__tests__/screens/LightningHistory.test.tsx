@@ -23,3 +23,15 @@ it('keeps the history spinner active until Lightning refresh finishes', async ()
     await act(async () => { finish(); await task; });
     expect(screen.UNSAFE_getByType(RefreshControl).props.refreshing).toBe(false);
 });
+
+it('uses the same payment description and final status as Wallet and Details', async () => {
+    (useWallet as jest.Mock).mockReturnValue({
+        activeWallet: null,
+        lightningTransactions: [{ paymentHash: 'abc', type: 'receive', status: 'complete', amountMsat: 10000, paymentTime: 123 }],
+    });
+    const screen = render(<TransactionHistoryScreen />);
+    await act(async () => {});
+    expect(screen.getByText('Lightning payment')).toBeTruthy();
+    expect(screen.getByText('Completed')).toBeTruthy();
+    expect(screen.getByText(/0\.00000010/)).toBeTruthy();
+});
