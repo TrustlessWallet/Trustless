@@ -1,5 +1,5 @@
 import React from 'react';
-import { AccessibilityInfo, Animated, Platform, StyleSheet } from 'react-native';
+import { AccessibilityInfo, Platform, StyleSheet, TouchableOpacity } from 'react-native';
 import { act, cleanup, fireEvent, render } from '@testing-library/react-native';
 import { ActionButton } from '../../components/ActionButton';
 import { FieldError } from '../../components/FieldError';
@@ -61,15 +61,12 @@ it('preserves the hit target, label and wrapped height while busy', () => {
   expect(press).not.toHaveBeenCalled();
 });
 
-it('lifts each complete button and respects both motion and transparency settings', async () => {
+it('fades both buttons without scaling and respects Reduce Transparency', async () => {
   version('26.0');
   const read = jest.spyOn(AccessibilityInfo, 'isReduceTransparencyEnabled').mockResolvedValue(false);
-  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
-  let motion!: (enabled: boolean) => void;
   let change!: (enabled: boolean) => void;
   jest.spyOn(AccessibilityInfo, 'addEventListener').mockImplementation(((event: any, handler: any) => {
     if (event === 'reduceTransparencyChanged') change = handler;
-    if (event === 'reduceMotionChanged') motion = handler;
     return { remove: jest.fn() };
   }) as unknown as typeof AccessibilityInfo.addEventListener);
   const screen = render(
@@ -97,25 +94,14 @@ it('lifts each complete button and respects both motion and transparency setting
         .findByProps({ accessibilityElementsHidden: true }).props.style
     ).toMatchObject({ overflow: 'hidden', borderRadius: 16 });
   }
-  const timing = jest.spyOn(Animated, 'timing');
-  for (const label of ['Pay', 'Cancel']) {
-    const button = screen.getByLabelText(label);
-    expect(button).toHaveStyle({ transform: [{ scale: 1 }] });
-    fireEvent(button, 'pressIn');
-    expect(timing).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ toValue: 1.025, useNativeDriver: true })
-    );
-    fireEvent(button, 'pressOut');
-    expect(timing).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ toValue: 1, useNativeDriver: true })
-    );
-    timing.mockClear();
+  const buttons = screen.UNSAFE_getAllByType(TouchableOpacity);
+  expect(buttons).toHaveLength(2);
+  for (const button of buttons) {
+    expect(button.props.activeOpacity).toBe(0.78);
+    expect(StyleSheet.flatten(button.props.style).transform).toBeUndefined();
+    expect(button.props.onPressIn).toBeUndefined();
+    expect(button.props.onPressOut).toBeUndefined();
   }
-  act(() => motion(true));
-  expect(screen.getAllByTestId('glass', { includeHiddenElements: true })).toHaveLength(2);
-  expect(StyleSheet.flatten(screen.getByLabelText('Pay').props.style).transform).toBeUndefined();
   act(() => change(true));
   expect(screen.queryByTestId('glass', { includeHiddenElements: true })).toBeNull();
   expect(screen.getByLabelText('Pay')).toBeEnabled();
