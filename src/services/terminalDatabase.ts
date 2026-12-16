@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { openDatabaseAsync, SQLiteDatabase } from 'expo-sqlite';
 
 export const TERMINAL_DATABASE_NAME = 'trustless_terminal.db';
@@ -62,7 +63,7 @@ CREATE TABLE IF NOT EXISTS terminal_catalog (
 CREATE TABLE IF NOT EXISTS terminal_preferences (
   wallet_id TEXT NOT NULL,
   network TEXT NOT NULL CHECK(network IN ('mainnet','testnet')),
-  kind TEXT NOT NULL CHECK(kind IN ('receipt','templates','reports')),
+  kind TEXT NOT NULL CHECK(kind IN ('receipt','templates')),
   payload TEXT,
   PRIMARY KEY(wallet_id, network, kind)
 );
@@ -93,6 +94,17 @@ async function openDatabase(): Promise<SQLiteDatabase> {
   const db = await openDatabaseAsync(TERMINAL_DATABASE_NAME);
   try {
     await db.execAsync(SCHEMA);
+    // Retire the obsolete shortcuts once. If legacy storage is unavailable,
+    // retry on the next launch without blocking access to sales or refunds.
+    const version = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+    if (version?.user_version === 0) {
+      await db.runAsync("DELETE FROM terminal_preferences WHERE kind='reports'");
+      try {
+        const obsolete = (await AsyncStorage.getAllKeys()).filter(key => key.startsWith('@terminalReportPresets:v1:'));
+        if (obsolete.length) await AsyncStorage.multiRemove(obsolete);
+        await db.execAsync('PRAGMA user_version = 1');
+      } catch { /* Leave version zero for retry. */ }
+    }
     // Snapshots are deliberately ephemeral; a process that did not remove one
     // cannot have a consumer left that can resume it.
     await db.runAsync('DELETE FROM terminal_export_rows');

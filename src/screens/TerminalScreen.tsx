@@ -30,7 +30,7 @@ import { recordTerminalSale, updateTerminalSalePayment, TerminalSale } from '../
 import { listTerminalRefundsForSale } from '../services/terminalRefunds';
 import { shareTerminalPdfReceipt } from '../services/terminalReceiptPdfShare';
 import TerminalSalesScreen from './TerminalSalesScreen';
-import TerminalReportsScreen, { TerminalReportSelection } from './TerminalReportsScreen';
+import TerminalReportsScreen, { ReportSession, TerminalReportSelection } from './TerminalReportsScreen';
 import TerminalSettingsScreen from './TerminalSettingsScreen';
 import TerminalItemsScreen from './TerminalItemsScreen';
 import TerminalReceiptSettingsScreen from './TerminalReceiptSettingsScreen';
@@ -117,7 +117,7 @@ function SalesRoute({ walletId, network, rootVisible, onClose, onOpenBackup, onO
   return <TerminalSalesScreen walletId={walletId} network={network} visible={rootVisible && focused} onOpenBackup={onOpenBackup} onClose={onClose} onOpenReports={onOpenReports} onOpenSale={onOpenSale} detailSale={sale} />;
 }
 
-function ReportsRoute({ walletId, network, rootVisible, selection, settingsUnit, onClose }: { walletId: string; network: ReturnType<typeof terminalNetwork>; rootVisible: boolean; selection: TerminalReportSelection; settingsUnit: TerminalUnit | null | undefined; onClose: () => void }) {
+function ReportsRoute({ session, walletId, network, rootVisible, selection, settingsUnit, onClose }: { session: ReportSession; walletId: string; network: ReturnType<typeof terminalNetwork>; rootVisible: boolean; selection: TerminalReportSelection; settingsUnit: TerminalUnit | null | undefined; onClose: () => void }) {
   const focused = useIsFocused();
   const { activeWallet } = useWallet();
   const { cashierState } = useWalletMode();
@@ -129,7 +129,7 @@ function ReportsRoute({ walletId, network, rootVisible, selection, settingsUnit,
     return <TerminalSheetHeader title="Reports" closeLabel="Close reports" onClose={onClose} />;
   }
   return <><View pointerEvents={proGate.isOpen ? 'none' : 'auto'} style={{ flex: 1, backgroundColor: theme.colors.background }}>
-    {pro.status === 'pro' ? <TerminalReportsScreen walletId={walletId} network={network} initialSelection={{ ...selection, defaultUnit: settingsUnit === 'BTC' ? 'sats' : settingsUnit }} visible={allowed} onClose={onClose} /> : <>
+    {pro.status === 'pro' ? <TerminalReportsScreen session={session} walletId={walletId} network={network} initialSelection={{ ...selection, defaultUnit: settingsUnit === 'BTC' ? 'sats' : settingsUnit }} visible={allowed} onClose={onClose} /> : <>
       <TerminalSheetHeader title="Reports" closeLabel="Close reports" onClose={onClose} />
       <View style={{ padding: 24 }}><ActionButton label="Terminal Pro" accessibilityLabel="Unlock reports" disabled={!allowed} onPress={proGate.openPro} /></View>
     </>}
@@ -211,6 +211,7 @@ export default function TerminalScreen({ visible = true, onExit }: { visible?: b
   const knownPaymentId = useRef<string | undefined>(undefined);
   const network = terminalNetwork(NETWORK_NAME);
   const scope = `${network}:${activeWallet?.id || ''}`;
+  const reportSession = React.useMemo<ReportSession>(() => ({}), [scope, cashierState]);
   const checkoutNotice = useAppNotice(scope, visible && checkoutFocused);
   const invoiceNotice = useAppNotice(`${scope}:${request?.id}`, visible && invoiceFocused);
   const proFallback = useTerminalProGate({
@@ -810,7 +811,7 @@ export default function TerminalScreen({ visible = true, onExit }: { visible?: b
       {({ navigation, route }) => activeWallet?.id === route.params.walletId && network === route.params.network ? <SalesRoute walletId={route.params.walletId} network={route.params.network} sale={route.params.sale} rootVisible={visible} onClose={() => navigation.goBack()} /> : null}
     </TerminalStack.Screen>
     <TerminalStack.Screen name="Reports" options={sheetOptions}>
-      {({ navigation, route }) => activeWallet?.id === route.params.walletId && network === route.params.network ? <ReportsRoute walletId={route.params.walletId} network={route.params.network} rootVisible={visible} selection={route.params.selection} settingsUnit={settingsUnit} onClose={() => navigation.goBack()} /> : null}
+      {({ navigation, route }) => activeWallet?.id === route.params.walletId && network === route.params.network ? <ReportsRoute session={reportSession} walletId={route.params.walletId} network={route.params.network} rootVisible={visible} selection={route.params.selection} settingsUnit={settingsUnit} onClose={() => navigation.goBack()} /> : null}
     </TerminalStack.Screen>
     <TerminalStack.Screen name="Items" options={sheetOptions}>
       {({ navigation }) => activeWallet ? <TerminalItemsScreen walletId={activeWallet.id} network={network} preferredUnit={unit} onEdit={item => navigation.navigate('ItemEditor', { item })} onClose={() => navigation.goBack()} /> : null}

@@ -50,7 +50,6 @@ import { removeTerminalItems } from '../services/terminalItems';
 import { reconcileTerminalSales, removeTerminalSales } from '../services/terminalSales';
 import { getTerminalRefund, findTerminalRefundByInvoice, listTerminalRefundsForInvoices, reconcileTerminalRefunds, removeTerminalRefunds, updateTerminalRefund } from '../services/terminalRefunds';
 import { clearTerminalReceiptBranding } from '../services/terminalReceiptBranding';
-import { clearTerminalReportPresets } from '../services/terminalReportPresets';
 import { clearTerminalReceiptTemplates } from '../services/terminalReceiptTemplates';
 import { checkedRefundInvoice, checkedRefundQuote, matchRefundPayment, preflightRefund, TerminalRefundQuote, TerminalRefundResult } from '../services/terminalRefundPayment';
 import { useWalletBalanceSync, useAddressListSync } from '../hooks/useBalance';
@@ -112,7 +111,6 @@ async function finishWalletRemoval(network: string, activeKey: string, requested
         await removeTerminalItems(id, network);
         if (network !== 'Testnet' && network !== 'testnet') await removeShop(id);
         await clearTerminalReceiptBranding(id, network);
-        await clearTerminalReportPresets(id, network);
         await clearTerminalReceiptTemplates(id, network);
         await deleteWalletMnemonic(id);
         const active = await Keychain.getGenericPassword({ service: activeKey });

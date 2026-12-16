@@ -33,7 +33,7 @@ const target = { ...scope, walletId: 'restored' };
 const request = (id = 'one') => ({ id, walletId: scope.walletId, network: scope.network, invoice: `lnbc${id}abc`, amountSats: 1000, createdAt: 1000, expiresAt: 2000 });
 const check = () => true;
 const quote = { id: 'refund', invoice: 'lnbcrefundabc', amountSats: 100, feeSats: 1, quoteExpiresAt: Date.now() + 60_000 };
-beforeEach(async () => { await resetTerminalSqlite(); await (await getTerminalDatabase()).execAsync('DROP TRIGGER IF EXISTS reject_restored_reports'); files.clear(); });
+beforeEach(async () => { await resetTerminalSqlite(); await (await getTerminalDatabase()).execAsync('DROP TRIGGER IF EXISTS reject_restored_templates'); files.clear(); });
 async function backupWithRefund() {
   const sale = await updateTerminalSalePayment(request(), { status: 'received', paymentId: 'received' }, 3000);
   const refund = await reserveTerminalRefund(sale, quote);
@@ -168,18 +168,15 @@ const branding = { name: 'Corner shop', contact: 'hello@example.com', footer: 'T
 async function savePreferences() {
   const { saveTerminalReceiptBranding } = require('../../services/terminalReceiptBranding');
   const { createTerminalReceiptTemplate } = require('../../services/terminalReceiptTemplates');
-  const { saveTerminalReportPreset } = require('../../services/terminalReportPresets');
   await saveTerminalReceiptBranding(scope.walletId, scope.network, branding, check);
   await createTerminalReceiptTemplate(scope.walletId, scope.network, 'Shop', branding, check);
-  await saveTerminalReportPreset(scope.walletId, scope.network, { period: 'week', tab: 'items', unit: 'CHF', sort: 'gross' }, check);
 }
 async function readPreferencesFor(wallet = target) {
   const { loadTerminalReceiptBranding } = require('../../services/terminalReceiptBranding');
   const { loadTerminalReceiptTemplates } = require('../../services/terminalReceiptTemplates');
-  const { listTerminalReportPresets } = require('../../services/terminalReportPresets');
-  return { branding: await loadTerminalReceiptBranding(wallet.walletId, wallet.network), templates: await loadTerminalReceiptTemplates(wallet.walletId, wallet.network), presets: await listTerminalReportPresets(wallet.walletId, wallet.network) };
+  return { branding: await loadTerminalReceiptBranding(wallet.walletId, wallet.network), templates: await loadTerminalReceiptTemplates(wallet.walletId, wallet.network) };
 }
-function rewriteBackup(uri: string, transform: (records: any[]) => any[], legacy = false) {
+function rewriteBackup(uri: string, transform: (records: any[]) => any[], legacy: false | 1 | 2 = false) {
   const crypto = require('node:crypto');
   const bytes = files.get(uri)!;
   const boundary = bytes.indexOf(10), oldHeader = bytes.subarray(0, boundary + 1), metadata = JSON.parse(oldHeader.toString('utf8'));
@@ -187,27 +184,41 @@ function rewriteBackup(uri: string, transform: (records: any[]) => any[], legacy
   const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(metadata.iv, 'hex'));
   decipher.setAAD(oldHeader); decipher.setAuthTag(bytes.subarray(-16));
   const records = Buffer.concat([decipher.update(bytes.subarray(boundary + 1, -16)), decipher.final()]).toString('utf8').trim().split('\n').map(line => JSON.parse(line));
-  if (legacy) metadata.format = 'trustless-terminal-records-1';
+  if (legacy) metadata.format = `trustless-terminal-records-${legacy}`;
   const header = Buffer.from(JSON.stringify(metadata) + '\n');
   const cipher = crypto.createCipheriv('aes-256-gcm', key, Buffer.from(metadata.iv, 'hex')); cipher.setAAD(header);
   const plaintext = Buffer.from(transform(records).map(record => JSON.stringify(record)).join('\n') + '\n');
   files.set(uri, Buffer.concat([header, cipher.update(plaintext), cipher.final(), cipher.getAuthTag()])); key.fill(0);
 }
-it('restores receipt settings, templates and report presets even without sales or items', async () => {
+it('restores receipt settings and templates even without sales or items', async () => {
   await savePreferences();
   // Reading default settings creates empty storage rows, which must not prevent restore.
   await readPreferencesFor();
   const backup = await createTerminalBackup(scope, password, check);
   const preview = await inspectTerminalBackup(backup.uri, target, password, check);
-  expect(preview).toMatchObject({ preferences: true, templates: 1, reportPresets: 1, sales: 0, items: 0 });
+  expect(preview).toMatchObject({ preferences: true, templates: 1, sales: 0, items: 0 });
   await restoreTerminalBackup(preview, target, check);
   expect(await readPreferencesFor()).toEqual(await readPreferencesFor(scope));
+});
+it('restores receipts and sales from v2 while discarding obsolete preferences', async () => {
+  await savePreferences();
+  const backup = await backupWithRefund();
+  rewriteBackup(backup.uri, records => {
+    const settings = records.find(record => record.type === 'preferences').value;
+    expect(Object.keys(settings)).toEqual(['receiptSettings', 'templates']);
+    settings.reportPresets = [{ period: 'week', tab: 'items', unit: 'CHF', sort: 'gross' }];
+    return records;
+  }, 2);
+  const preview = await inspectTerminalBackup(backup.uri, target, password, check);
+  await restoreTerminalBackup(preview, target, check);
+  expect(await readPreferencesFor()).toEqual(await readPreferencesFor(scope));
+  expect(await getTerminalSale(target.walletId, target.network, 'one')).toBeTruthy();
 });
 it('preserves existing settings when restoring an older journal-only backup', async () => {
   const { saveTerminalReceiptBranding } = require('../../services/terminalReceiptBranding');
   await saveTerminalReceiptBranding(target.walletId, target.network, branding, check);
   const backup = await backupWithRefund();
-  rewriteBackup(backup.uri, records => records.filter(record => record.type !== 'preferences'), true);
+  rewriteBackup(backup.uri, records => records.filter(record => record.type !== 'preferences'), 1);
   const preview = await inspectTerminalBackup(backup.uri, target, password, check);
   expect(preview.preferences).toBe(false);
   await restoreTerminalBackup(preview, target, check);
@@ -242,7 +253,7 @@ it('rolls back preferences and journals together if the final preference write f
   const backup = await backupWithRefund();
   const preview = await inspectTerminalBackup(backup.uri, target, password, check);
   const db = await getTerminalDatabase();
-  await db.execAsync("CREATE TRIGGER reject_restored_reports BEFORE INSERT ON terminal_preferences WHEN NEW.wallet_id='restored' AND NEW.kind='reports' AND NEW.payload IS NOT NULL BEGIN SELECT RAISE(ABORT, 'forced preference failure'); END;");
+  await db.execAsync("CREATE TRIGGER reject_restored_templates BEFORE INSERT ON terminal_preferences WHEN NEW.wallet_id='restored' AND NEW.kind='templates' AND NEW.payload IS NOT NULL BEGIN SELECT RAISE(ABORT, 'forced preference failure'); END;");
   await expect(restoreTerminalBackup(preview, target, check)).rejects.toThrow('forced preference failure');
   expect(await getTerminalSale(target.walletId, target.network, 'one')).toBeNull();
   expect((await readPreferencesFor()).branding.name).toBe('');
