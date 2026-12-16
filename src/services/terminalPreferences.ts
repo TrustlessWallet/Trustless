@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SQLiteDatabase } from 'expo-sqlite';
 import { terminalNetwork } from './terminal';
 
-export type TerminalPreferenceKind = 'receipt' | 'templates' | 'reports';
+export type TerminalPreferenceKind = 'receipt' | 'templates';
 
 /** Reads validated legacy data once. A NULL row records an empty preference and blocks resurrection. */
 export async function readTerminalPreferenceInDatabase<T>(db: SQLiteDatabase, walletId: string, network: string,

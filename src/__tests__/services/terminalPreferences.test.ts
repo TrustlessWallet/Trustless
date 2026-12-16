@@ -1,9 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { getTerminalDatabase, transactTerminalDatabase } from '../../services/terminalDatabase';
+import { getTerminalDatabase, setTerminalDatabaseForTests, transactTerminalDatabase } from '../../services/terminalDatabase';
 import { DEFAULT_TERMINAL_RECEIPT_BRANDING, readTerminalReceiptBrandingInDatabase,
   TERMINAL_RECEIPT_BRANDING_KEY, writeTerminalReceiptBrandingInDatabase } from '../../services/terminalReceiptBranding';
 import { readTerminalReceiptTemplatesInDatabase, writeTerminalReceiptTemplatesInDatabase } from '../../services/terminalReceiptTemplates';
-import { readTerminalReportPresetsInDatabase, writeTerminalReportPresetsInDatabase } from '../../services/terminalReportPresets';
 import { failNextTerminalSqliteWrite, resetTerminalSqlite } from '../helpers/terminalSqlite';
 
 jest.mock('uuid', () => ({ v4: jest.fn(() => '00000000-0000-4000-8000-000000000001') }));
@@ -11,19 +10,17 @@ jest.mock('uuid', () => ({ v4: jest.fn(() => '00000000-0000-4000-8000-0000000000
 const wallet = 'preferences-atomic';
 const branding = { name: 'Coffee', contact: 'coffee@example.com', footer: 'Thanks' };
 const template = { id: '00000000-0000-4000-8000-000000000001', name: 'Cafe', branding };
-const preset = { period: 'week' as const, tab: 'overview' as const, unit: null, sort: 'quantity' as const };
 
 beforeEach(async () => {
   await resetTerminalSqlite();
   jest.clearAllMocks();
 });
 
-it('rolls back all three preferences when the final write fails in a shared transaction', async () => {
+it('rolls back both preferences when the final write fails in a shared transaction', async () => {
   await expect(transactTerminalDatabase(async db => {
     await writeTerminalReceiptBrandingInDatabase(db, wallet, 'mainnet', branding);
-    await writeTerminalReceiptTemplatesInDatabase(db, wallet, 'mainnet', [template]);
     failNextTerminalSqliteWrite();
-    await writeTerminalReportPresetsInDatabase(db, wallet, 'mainnet', [preset]);
+    await writeTerminalReceiptTemplatesInDatabase(db, wallet, 'mainnet', [template]);
   })).rejects.toThrow('storage full');
   const db = await getTerminalDatabase();
   expect((await db.getFirstAsync<{ count: number }>(
@@ -46,13 +43,39 @@ it('validates legacy data before migration and records an empty row only after a
     .toEqual(DEFAULT_TERMINAL_RECEIPT_BRANDING);
 });
 
-it('writes and reads all three kinds directly inside a caller transaction', async () => {
+it('writes and reads both kinds directly inside a caller transaction', async () => {
   await transactTerminalDatabase(async db => {
     await writeTerminalReceiptBrandingInDatabase(db, wallet, 'mainnet', branding);
     await writeTerminalReceiptTemplatesInDatabase(db, wallet, 'mainnet', [template]);
-    await writeTerminalReportPresetsInDatabase(db, wallet, 'mainnet', [preset]);
     expect(await readTerminalReceiptBrandingInDatabase(db, wallet, 'mainnet')).toEqual(branding);
     expect(await readTerminalReceiptTemplatesInDatabase(db, wallet, 'mainnet')).toEqual([template]);
-    expect(await readTerminalReportPresetsInDatabase(db, wallet, 'mainnet')).toEqual([preset]);
   });
+});
+
+it('retires old shortcuts on upgrade while preserving receipt settings and unrelated keys', async () => {
+  const db = await getTerminalDatabase();
+  const oldKey = '@terminalReportPresets:v1:mainnet:shop';
+  await AsyncStorage.setItem(oldKey, '[]');
+  await AsyncStorage.setItem('other-setting', 'keep');
+  await db.execAsync(`
+    PRAGMA user_version = 0;
+    DROP TABLE terminal_preferences;
+    CREATE TABLE terminal_preferences (
+      wallet_id TEXT, network TEXT, kind TEXT, payload TEXT,
+      PRIMARY KEY(wallet_id, network, kind)
+    );
+    INSERT INTO terminal_preferences VALUES ('shop','testnet','reports','[]');
+    INSERT INTO terminal_preferences VALUES ('shop','mainnet','receipt','keep');
+  `);
+  await setTerminalDatabaseForTests(null);
+  const reopened = await getTerminalDatabase();
+  expect(await reopened.getAllAsync('SELECT kind, payload FROM terminal_preferences')).toEqual([
+    { kind: 'receipt', payload: 'keep' },
+  ]);
+  expect(await AsyncStorage.getItem(oldKey)).toBeNull();
+  expect(await AsyncStorage.getItem('other-setting')).toBe('keep');
+  expect(await reopened.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 1 });
+  await reopened.execAsync('DROP TABLE terminal_preferences');
+  await setTerminalDatabaseForTests(null);
+  await getTerminalDatabase();
 });

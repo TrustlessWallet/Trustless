@@ -5,8 +5,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import TerminalSheetHeader from './TerminalSheetHeader';
 import TerminalSalesPeriodControls from '../components/TerminalSalesPeriodControls';
 import TerminalItemsReport, { PreparedItemReport } from '../components/TerminalItemsReport';
-import TerminalSavedReports from '../components/TerminalSavedReports';
-import { TerminalReportPreset } from '../services/terminalReportPresets';
 import { getTerminalSalesComparison } from '../services/terminalSalesComparison';
 import TerminalPeriodComparison from '../components/TerminalPeriodComparison';
 import { Text } from '../components/StyledText';
@@ -17,8 +15,9 @@ import { getTerminalRefundTotal, subscribeTerminalRefunds } from '../services/te
 import { createTerminalItemPerformanceSnapshot, readTerminalItemPerformancePage, removeTerminalItemPerformanceSnapshot } from '../services/terminalItemPerformance';
 import { CustomSalesDateRange, localSalesDateKey, previousTerminalSalesPeriodBounds, SalesPeriod, terminalSalesPeriodBounds } from '../services/terminalSalesPeriod';
 
-export type TerminalReportSelection = { period: SalesPeriod; customRange?: CustomSalesDateRange; day: number; defaultUnit?: TerminalReportPreset['unit'] };
-type Props = { walletId: string; network: TerminalNetwork; initialSelection: TerminalReportSelection; onClose: () => void; visible?: boolean };
+export type TerminalReportSelection = { period: SalesPeriod; customRange?: CustomSalesDateRange; day: number; defaultUnit?: FilterState['unit'] };
+export type ReportSession = { current?: { source: string; filter: FilterState } };
+type Props = { session?: ReportSession; walletId: string; network: TerminalNetwork; initialSelection: TerminalReportSelection; onClose: () => void; visible?: boolean };
 type FilterState = { scope: string; period: SalesPeriod; customRange: CustomSalesDateRange | null; draft: CustomSalesDateRange | null; tab: 'overview' | 'items'; unit: 'USD' | 'EUR' | 'CHF' | 'sats' | null; sort: 'quantity' | 'gross' };
 type PreparedOverview = { identity: string; summary: TerminalSalesSummary; refunds: bigint; comparison?: Awaited<ReturnType<typeof getTerminalSalesComparison>> };
 
@@ -31,13 +30,22 @@ const initialFilter = (scope: string, selection: TerminalReportSelection): Filte
   return { scope, period: validCustom ? 'custom' : selection.period === 'custom' ? 'today' : selection.period, customRange: validCustom ? { ...selection.customRange! } : null, draft: null, tab: 'overview', unit: selection.defaultUnit ?? null, sort: 'quantity' };
 };
 
-export default function TerminalReportsScreen({ walletId, network, initialSelection, onClose, visible = true }: Props) {
+export default function TerminalReportsScreen({ session, walletId, network, initialSelection, onClose, visible = true }: Props) {
   const appNotice = useAppNotice(`${network}:${walletId}`, visible);
   const { theme } = useTheme();
   const styles = useMemo(() => makeStyles(theme.colors), [theme]);
   const insets = useSafeAreaInsets();
   const scope = `${network}:${walletId}`;
-  const [filterState, setFilterState] = useState(() => initialFilter(scope, initialSelection));
+  // Resume only within this Terminal session. A new Sales range or
+  // currency takes precedence, and uncommitted calendar drafts never persist.
+  const source = JSON.stringify([scope, initialSelection.period, initialSelection.customRange, initialSelection.defaultUnit]);
+  const [filterState, setFilterState] = useState(() =>
+    session?.current?.source === source ? session.current.filter : initialFilter(scope, initialSelection));
+  useEffect(() => {
+    if (session && visible && filterState.scope === scope && !filterState.draft) {
+      session.current = { source, filter: filterState };
+    }
+  }, [session, source, scope, visible, filterState]);
   const filter = filterState.scope === scope ? filterState : initialFilter(scope, initialSelection);
   const [dayStart, setDayStart] = useState(() => localDayStart(initialSelection.day));
   const [revision, setRevision] = useState(0);
@@ -123,19 +131,19 @@ export default function TerminalReportsScreen({ walletId, network, initialSelect
     setPreparedItems(null);
     setPendingPeriod(null);
   };
-  const stageFilter = (next: FilterState, nextDayStart = effectiveDayStart) => {
+  const stageFilter = (next: FilterState) => {
     cancelPending();
     appNotice.dismiss();
     if (filter.draft) setFilterState(previous => ({ ...previous, draft: null }));
     const request = pendingGeneration.current;
-    const nextDay = new Date(nextDayStart);
+    const nextDay = day;
     const nextRange = terminalSalesPeriodBounds(next.period, nextDay, next.customRange ?? undefined);
     const rangeKey = nextRange ? `${nextRange.start}:${nextRange.end}` : 'all';
     const identity = `${scope}:${next.period}:${rangeKey}:${revision}`;
-    if (next.period === filter.period && JSON.stringify(next.customRange) === JSON.stringify(filter.customRange) && next.tab === filter.tab && next.unit === filter.unit && next.sort === filter.sort && nextDayStart === effectiveDayStart) return;
+    if (next.period === filter.period && JSON.stringify(next.customRange) === JSON.stringify(filter.customRange)) return;
     const sourceDayStart = effectiveDayStart;
     const valid = () => request === pendingGeneration.current && scope === currentScope.current && revision === currentRevision.current && sourceDayStart === currentDayStart.current;
-    const commit = () => { if (!valid()) return false; setDayStart(nextDayStart); setFilterState(next); setPendingPeriod(null); return true; };
+    const commit = () => { if (!valid()) return false; setFilterState(next); setPendingPeriod(null); return true; };
     setPendingPeriod(next.period);
     if (next.tab === 'overview') {
       const cached = overviewCache.current.get(identity);
@@ -183,12 +191,6 @@ export default function TerminalReportsScreen({ walletId, network, initialSelect
     stageFilter({ ...filter, period: 'custom', customRange: { ...filter.draft }, draft: null });
   };
 
-  const preset: TerminalReportPreset = { period: filter.period, ...(filter.period === 'custom' && filter.customRange ? { customRange: filter.customRange } : {}), tab: activeTab, unit: activeTab === 'items' ? filter.unit : null, sort: activeTab === 'items' ? filter.sort : 'quantity' };
-  const applyPreset = (value: TerminalReportPreset) => {
-    if (!visible) return;
-    const presetDay = localDayStart(Date.now());
-    stageFilter({ scope, period: value.period, customRange: value.customRange ?? null, draft: null, tab: value.tab, unit: value.tab === 'items' ? value.unit : filter.unit, sort: value.tab === 'items' ? value.sort : filter.sort }, presetDay);
-  };
   const consumePreparedItems = useCallback(() => { pendingToken.current = null; setPreparedItems(null); }, []);
   const reportHeader = <>
       <TerminalSalesPeriodControls period={filter.period} pendingPeriod={pendingPeriod} customRange={filter.customRange} draft={filter.draft} day={day} onSelect={selectPeriod} onDraftChange={draft => setFilterState({ ...filter, draft })} onApply={applyCustom} onCancel={() => setFilterState({ ...filter, draft: null })} disabled={!visible} />
@@ -196,7 +198,6 @@ export default function TerminalReportsScreen({ walletId, network, initialSelect
         <TouchableOpacity accessibilityRole="tab" accessibilityLabel="Overview reports" accessibilityState={{ selected: activeTab === 'overview', disabled: !visible }} disabled={!visible} onPress={() => { cancelPending(); setFilterState({ ...filter, tab: 'overview' }); }} style={[styles.reportTab, activeTab === 'overview' && styles.activeTab]}><Text style={[styles.reportTabText, activeTab === 'overview' && styles.activeText]}>Overview</Text></TouchableOpacity>
         <TouchableOpacity accessibilityRole="tab" accessibilityLabel="Item reports" accessibilityState={{ selected: activeTab === 'items', disabled: !visible }} disabled={!visible} onPress={() => { cancelPending(); setFilterState({ ...filter, tab: 'items' }); }} style={[styles.reportTab, activeTab === 'items' && styles.activeTab]}><Text style={[styles.reportTabText, activeTab === 'items' && styles.activeText]}>Items</Text></TouchableOpacity>
       </View>
-      <TerminalSavedReports onNotice={appNotice.show} key={scope} walletId={walletId} network={network} current={preset} visible={visible} onApply={applyPreset} />
   </>;
   return <View style={{ flex: 1 }}><View style={styles.root}>
     {activeTab !== 'items' ? <TerminalSheetHeader title="Reports" closeLabel="Close reports" onClose={onClose} disabled={!visible} /> : null}

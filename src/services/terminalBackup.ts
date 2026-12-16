@@ -13,22 +13,21 @@ import { insertTerminalRefundInDatabase, isTerminalRefundAttempt, notifyTerminal
 
 import { DEFAULT_TERMINAL_RECEIPT_BRANDING, normalizeTerminalReceiptBranding, readTerminalReceiptBrandingInDatabase, writeTerminalReceiptBrandingInDatabase, TerminalReceiptBranding } from './terminalReceiptBranding';
 import { normalizeTerminalReceiptTemplates, readTerminalReceiptTemplatesInDatabase, writeTerminalReceiptTemplatesInDatabase, TerminalReceiptTemplate } from './terminalReceiptTemplates';
-import { normalizeTerminalReportPresets, readTerminalReportPresetsInDatabase, writeTerminalReportPresetsInDatabase, TerminalReportPreset } from './terminalReportPresets';
 
 export type TerminalBackupScope = Readonly<{ walletId: string; network: TerminalNetwork; xpub: string }>;
-export type TerminalBackupPreview = Readonly<{ createdAt: number; sales: number; refunds: number; items: number; preferences: boolean; templates: number; reportPresets: number }>;
-type Preferences = { receiptSettings: TerminalReceiptBranding; templates: TerminalReceiptTemplate[]; reportPresets: TerminalReportPreset[] };
+export type TerminalBackupPreview = Readonly<{ createdAt: number; sales: number; refunds: number; items: number; preferences: boolean; templates: number }>;
+type Preferences = { receiptSettings: TerminalReceiptBranding; templates: TerminalReceiptTemplate[] };
 function preferences(value: unknown): Preferences {
   if (!value || typeof value !== 'object') throw new Error('Invalid backup settings.');
   const input = value as Preferences;
-  const normalized = { receiptSettings: normalizeTerminalReceiptBranding(input.receiptSettings), templates: normalizeTerminalReceiptTemplates(input.templates), reportPresets: normalizeTerminalReportPresets(input.reportPresets) };
+  const normalized = { receiptSettings: normalizeTerminalReceiptBranding(input.receiptSettings), templates: normalizeTerminalReceiptTemplates(input.templates) };
   if (JSON.stringify(input) !== JSON.stringify(normalized)) throw new Error('Invalid backup settings.');
   return normalized;
 }
 async function readPreferences(db: SQLiteDatabase, scope: TerminalBackupScope): Promise<Preferences> {
-  return preferences({ receiptSettings: await readTerminalReceiptBrandingInDatabase(db, scope.walletId, scope.network), templates: await readTerminalReceiptTemplatesInDatabase(db, scope.walletId, scope.network), reportPresets: await readTerminalReportPresetsInDatabase(db, scope.walletId, scope.network) });
+  return preferences({ receiptSettings: await readTerminalReceiptBrandingInDatabase(db, scope.walletId, scope.network), templates: await readTerminalReceiptTemplatesInDatabase(db, scope.walletId, scope.network) });
 }
-const hasPreferences = (value: Preferences) => value.templates.length > 0 || value.reportPresets.length > 0 || JSON.stringify(value.receiptSettings) !== JSON.stringify(DEFAULT_TERMINAL_RECEIPT_BRANDING);
+const hasPreferences = (value: Preferences) => value.templates.length > 0 || JSON.stringify(value.receiptSettings) !== JSON.stringify(DEFAULT_TERMINAL_RECEIPT_BRANDING);
 type Prepared = { token: string; scope: string; preview: TerminalBackupPreview; items: readonly TerminalItem[]; preferences: Preferences | null; busy: boolean };
 const prepared = new WeakMap<TerminalBackupPreview, Prepared>();
 const catalog = (value: unknown): TerminalItem[] => {
@@ -36,7 +35,8 @@ const catalog = (value: unknown): TerminalItem[] => {
   return value.map(item => ({ id: item.id, name: item.name, unit: item.unit, unitPrice: item.unitPrice }));
 };
 const LEGACY_FORMAT = 'trustless-terminal-records-1';
-const FORMAT = 'trustless-terminal-records-2';
+const V2_FORMAT = 'trustless-terminal-records-2';
+const FORMAT = 'trustless-terminal-records-3';
 const MAX_PREFERENCES = 2 * 1024 * 1024;
 const MAX_FILE = 100 * 1024 * 1024;
 const MAX_LINE = 64 * 1024;
@@ -138,7 +138,7 @@ export async function createTerminalBackup(scope: TerminalBackupScope, password:
     write({ type: 'end', sales, refunds });
     handle.writeBytes(Uint8Array.from(cipher.final())); handle.writeBytes(Uint8Array.from(cipher.getAuthTag()));
     handle.close(); handle = undefined; current(isCurrent); success = true;
-    return { uri, createdAt, sales, refunds, items: saved.items.length, preferences: true, templates: saved.preferences.templates.length, reportPresets: saved.preferences.reportPresets.length };
+    return { uri, createdAt, sales, refunds, items: saved.items.length, preferences: true, templates: saved.preferences.templates.length };
   } finally {
     key.fill(0); try { handle?.close(); } catch { /* continue cleanup */ }
     if (!success && uri) removeFile(uri);
@@ -160,7 +160,7 @@ export async function inspectTerminalBackup(uri: string, scope: TerminalBackupSc
     const prefix = Buffer.from(handle.readBytes(Math.min(512, file.size))), end = prefix.indexOf(10);
     if (end < 0) throw new Error(INVALID);
     const header = Buffer.from(prefix.subarray(0, end + 1)), parsed = JSON.parse(header.toString('utf8'));
-    if (![FORMAT, LEGACY_FORMAT].includes(parsed.format) || typeof parsed.salt !== 'string' || !/^[0-9a-f]{32}$/.test(parsed.salt) ||
+    if (![FORMAT, V2_FORMAT, LEGACY_FORMAT].includes(parsed.format) || typeof parsed.salt !== 'string' || !/^[0-9a-f]{32}$/.test(parsed.salt) ||
       typeof parsed.iv !== 'string' || !/^[0-9a-f]{24}$/.test(parsed.iv)) throw new Error(INVALID);
     key = await keyFor(password, Buffer.from(parsed.salt, 'hex')); current(isCurrent);
     const cipherEnd = file.size - 16;
@@ -171,7 +171,7 @@ export async function inspectTerminalBackup(uri: string, scope: TerminalBackupSc
     decipher.setAAD(header); decipher.setAuthTag(tag);
     let items: TerminalItem[] = [];
     let settings: Preferences | null = null;
-    const includesPreferences = parsed.format === FORMAT;
+    const includesPreferences = parsed.format !== LEGACY_FORMAT;
     let pending = Buffer.alloc(0), sourceWallet = '', createdAt = 0, sales = 0, refunds = 0, ended = false;
     let batch: { kind: 'sale' | 'refund'; payload: string }[] = [];
     const flush = async () => {
@@ -195,6 +195,11 @@ export async function inspectTerminalBackup(uri: string, scope: TerminalBackupSc
           items = catalog(record.items); sourceWallet = record.walletId; createdAt = record.createdAt;
         } else if (record.type === 'preferences') {
           if (!includesPreferences || settings || sales || refunds || Object.keys(record).join(',') !== 'type,value') throw new Error(INVALID);
+          if (parsed.format === V2_FORMAT) {
+            // Discard the retired v2 field before validating the retained data.
+            if (!Array.isArray(record.value?.reportPresets)) throw new Error(INVALID);
+            delete record.value.reportPresets;
+          }
           settings = preferences(record.value);
         } else if (record.type === 'end') {
           if (includesPreferences && !settings) throw new Error(INVALID);
@@ -225,7 +230,7 @@ export async function inspectTerminalBackup(uri: string, scope: TerminalBackupSc
     await flush(); current(isCurrent);
     // consume() assigns this through the asynchronous stream callback.
     const restoredPreferences = settings as Preferences | null;
-    const preview = Object.freeze({ createdAt, sales, refunds, items: items.length, preferences: includesPreferences, templates: restoredPreferences?.templates.length ?? 0, reportPresets: restoredPreferences?.reportPresets.length ?? 0 });
+    const preview = Object.freeze({ createdAt, sales, refunds, items: items.length, preferences: includesPreferences, templates: restoredPreferences?.templates.length ?? 0 });
     prepared.set(preview, { token, scope: localIdentity(scope), preview, items: Object.freeze(items.map(item => Object.freeze(item))), preferences: restoredPreferences, busy: false }); kept = true;
     return preview;
   } catch (error) {
@@ -254,7 +259,7 @@ export async function restoreTerminalBackup(preview: TerminalBackupPreview, scop
       const count = await db.getFirstAsync<{ n: number }>('SELECT (SELECT COUNT(*) FROM terminal_sales WHERE wallet_id=? AND network=?) + (SELECT COUNT(*) FROM terminal_refunds WHERE wallet_id=? AND network=?) AS n', [scope.walletId, scope.network, scope.walletId, scope.network]);
       if (count?.n) throw new Error('Restore requires an empty Terminal history. Existing records are never replaced.');
       if ((await readTerminalItemsInDatabase(db, scope.walletId, scope.network)).length) throw new Error('Restore requires an empty item catalog. Existing items are never replaced.');
-      if (staged.preferences && hasPreferences(await readPreferences(db, scope))) throw new Error('Restore requires empty receipt settings, templates and saved reports. Existing settings are never replaced.');
+      if (staged.preferences && hasPreferences(await readPreferences(db, scope))) throw new Error('Restore requires empty receipt settings and templates. Existing settings are never replaced.');
       let totalSales = 0, totalRefunds = 0;
       for (const kind of ['sale', 'refund'] as const) {
         let cursor = 0;
@@ -285,7 +290,6 @@ export async function restoreTerminalBackup(preview: TerminalBackupPreview, scop
         const settings = preferences(staged.preferences);
         await writeTerminalReceiptBrandingInDatabase(db, scope.walletId, scope.network, settings.receiptSettings);
         await writeTerminalReceiptTemplatesInDatabase(db, scope.walletId, scope.network, settings.templates);
-        await writeTerminalReportPresetsInDatabase(db, scope.walletId, scope.network, settings.reportPresets);
       }
       current(isCurrent);
       await db.runAsync('DELETE FROM terminal_export_rows WHERE export_id=?', [staged.token]);
