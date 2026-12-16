@@ -1,8 +1,8 @@
 import { ActionButton } from '../components/ActionButton';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useEffect, useState, useMemo } from 'react';
-import { View, StyleSheet } from 'react-native';
-import { useNavigation, StackActions } from '@react-navigation/native';
+import { AppState, View, StyleSheet } from 'react-native';
+import { useNavigation, StackActions, usePreventRemove } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../types';
 import { Text } from '../components/StyledText';
@@ -10,54 +10,64 @@ import { Text } from '../components/StyledText';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from '../contexts/ThemeContext';
 import { Theme } from '../constants/theme';
-import { set_biometric_prompt_shown, authenticate_session } from '../services/authState';
+import { begin_biometric_prompt, authenticate_session } from '../services/authState';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'AuthCheck'>;
 
 const AuthCheckScreen = () => {
-  const appNotice = useAppNotice();
+    const appNotice = useAppNotice();
     const navigation = useNavigation<NavigationProp>();
     const { theme } = useTheme();
     const styles = useMemo(() => get_styles(theme), [theme]);
     const [is_authenticating, set_is_authenticating] = useState(false);
 
+    const [verified, setVerified] = useState(false);
+    const generation = React.useRef(0);
+
+    // Block back, pop and reset while locked. Never replay a cancelled action.
+    usePreventRemove(!verified, () => {});
+    useEffect(() => {
+        if (!verified) return;
+        if (!navigation.isFocused() || AppState.currentState === 'background') {
+            setVerified(false);
+            return;
+        }
+        const { routes, index } = navigation.getState();
+        if (index >= 2 && routes[index - 1].name === 'PrivacyOverlay') {
+            navigation.dispatch(StackActions.pop(2));
+        } else if (navigation.canGoBack()) {
+            navigation.goBack();
+        } else {
+            navigation.replace('MainTabs', { screen: 'Wallet' });
+        }
+    }, [verified, navigation]);
+
     const inFlight = React.useRef(false);
     const launchTimer = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const run_authentication = async () => {
         clearTimeout(launchTimer.current);
-        if (inFlight.current || !navigation.isFocused()) return;
+        if (inFlight.current || verified || !navigation.isFocused() || AppState.currentState === 'background') return;
+        const attempt = generation.current;
+        const current = () => generation.current === attempt && navigation.isFocused() && AppState.currentState !== 'background';
         inFlight.current = true;
         appNotice.dismiss();
         set_is_authenticating(true);
-        set_biometric_prompt_shown(true);
+        const endPrompt = begin_biometric_prompt();
 
         try {
             const success = await authenticate_session();
 
-            if (!navigation.isFocused()) return;
-            if (success) {
-                await AsyncStorage.setItem('@lastActiveTime', Date.now().toString());
-
-                if (!navigation.isFocused()) return;
-                const state = navigation.getState();
-                const routes = state?.routes || [];
-                const isFromBackground = routes.length >= 2 && routes[routes.length - 2].name === 'PrivacyOverlay';
-
-                if (isFromBackground) {
-                    navigation.dispatch(StackActions.pop(2));
-                } else if (navigation.canGoBack()) {
-                    navigation.goBack();
-                } else {
-                    navigation.replace('MainTabs', { screen: 'Wallet' });
-                }
-            } else {
+            if (!current()) return;
+            if (!success) {
                 appNotice.show("Couldn’t verify your identity. Try again.");
-
+                return;
             }
-        } catch (error) {
-            console.error(error);
-            appNotice.show("Couldn’t verify your identity. Try again.");
+            await AsyncStorage.setItem('@lastActiveTime', Date.now().toString());
+            if (current()) setVerified(true);
+        } catch {
+            if (current()) appNotice.show("Couldn’t verify your identity. Try again.");
         } finally {
+            endPrompt();
             inFlight.current = false;
             set_is_authenticating(false);
         }
@@ -67,7 +77,20 @@ const AuthCheckScreen = () => {
         launchTimer.current = setTimeout(() => {
             run_authentication();
         }, 300);
-        return () => clearTimeout(launchTimer.current);
+        // System authentication can briefly mark the app inactive. A real
+        // background transition invalidates any pending result instead.
+        const subscription = AppState.addEventListener('change', state => {
+            if (state === 'background') {
+                generation.current++;
+                clearTimeout(launchTimer.current);
+                setVerified(false);
+            }
+        });
+        return () => {
+            generation.current++;
+            subscription.remove();
+            clearTimeout(launchTimer.current);
+        };
     }, []);
 
     return (
