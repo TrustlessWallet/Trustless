@@ -27,13 +27,13 @@ import { transactionCounterparty } from '../../constants/format';
 const mockNav = { goBack: jest.fn(), navigate: jest.fn(), isFocused: jest.fn(() => true), setOptions: jest.fn() };
 const mockNotice = { dismiss: jest.fn(), show: jest.fn(), pill: null };
 jest.mock('@react-navigation/native', () => ({ ...jest.requireActual('@react-navigation/native'),
-  useRoute: jest.fn(), useNavigation: () => mockNav, useIsFocused: () => mockNav.isFocused(),
+  usePreventRemove: jest.fn(), useRoute: jest.fn(), useNavigation: () => mockNav, useIsFocused: () => mockNav.isFocused(),
 }));
 jest.mock('../../contexts/WalletContext', () => ({ useWallet: jest.fn() }));
 jest.mock('../../contexts/ThemeContext', () => ({ useTheme: () => ({ theme: require('../../constants/theme').LIGHT_THEME, isDark: false }) }));
 jest.mock('../../components/AppNotice', () => ({ useAppNotice: () => mockNotice }));
 jest.mock('../../components/GlassIconButton', () => () => null);
-jest.mock('../../services/authState', () => ({ authenticate_session: jest.fn(), set_biometric_prompt_shown: jest.fn() }));
+jest.mock('../../services/authState', () => ({ authenticate_session: jest.fn(), begin_biometric_prompt: () => jest.fn() }));
 jest.mock('../../services/bitcoin', () => ({ getTransactionDetails: jest.fn(), validateBitcoinAddress: (text: string) => text === 'valid' }));
 jest.mock('../../hooks/useBalance', () => ({ useTipHeight: () => ({ data: 0 }), useWalletUTXOs: jest.fn(), getWalletUtxoQueryAddresses: () => [] }));
 jest.mock('expo-camera', () => ({ CameraView: 'CameraView', useCameraPermissions: jest.fn() }));

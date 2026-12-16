@@ -250,6 +250,12 @@ const AppNavigator = ({ onBootReady }: { onBootReady?: () => void }) => {
         }
 
         if (should_auth && !cashierRestrictedRef.current && navigation_ref.isReady()) {
+          // A second resume can put a privacy cover over an existing lock.
+          // Let the cover close back to that lock instead of stacking prompts.
+          const { routes = [], index = -1 } = navigation_ref.getRootState() ?? {};
+          const current = routes[index]?.name;
+          if (current === 'AuthCheck' ||
+              (current === 'PrivacyOverlay' && routes[index - 1]?.name === 'AuthCheck')) return;
           navigation_ref.navigate('AuthCheck' as never);
         }
       }
@@ -434,7 +440,12 @@ const AppNavigator = ({ onBootReady }: { onBootReady?: () => void }) => {
           gestureEnabled: false,
           contentStyle: { backgroundColor: theme.colors.background },
         }} />
-        <Stack.Screen name="AuthCheck" component={AuthCheckScreen} options={{ headerShown: false }} />
+        <Stack.Screen name="AuthCheck" component={AuthCheckScreen} options={{
+          headerShown: false,
+          presentation: 'fullScreenModal',
+          gestureEnabled: false,
+          animation: 'none',
+        }} />
 
         <Stack.Group screenOptions={{
           presentation: 'formSheet',

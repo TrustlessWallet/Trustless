@@ -12,7 +12,8 @@ let mockPromptActive = false;
 const mockRoutes: string[] = [];
 const mockContainers: { initialState?: unknown }[] = [];
 const mockNavigators: { initialRouteName?: string }[] = [];
-const mockNavRef = { isReady: jest.fn(() => true), getCurrentRoute: jest.fn(() => ({ name: 'Terminal' })), navigate: jest.fn(), canGoBack: jest.fn(() => false), goBack: jest.fn() };
+let mockAuthOptions: any;
+const mockNavRef = { getRootState: jest.fn(() => ({ routes: [{ name: 'MainTabs' }], index: 0 })), isReady: jest.fn(() => true), getCurrentRoute: jest.fn(() => ({ name: 'Terminal' })), navigate: jest.fn(), canGoBack: jest.fn(() => false), goBack: jest.fn() };
 
 jest.mock('../../contexts/WalletContext', () => ({ useWallet: jest.fn() }));
 jest.mock('../../contexts/WalletModeContext', () => ({ useWalletMode: jest.fn() }));
@@ -74,7 +75,11 @@ jest.mock('@react-navigation/native-stack', () => ({
       mockNavigators.push({ initialRouteName });
       return React.createElement(React.Fragment, null, children);
     },
-    Screen: ({ name }: { name: string }) => { mockRoutes.push(name); return null; },
+    Screen: ({ name, options }: { name: string; options: unknown }) => {
+      if (name === 'AuthCheck') mockAuthOptions = options;
+      mockRoutes.push(name);
+      return null;
+    },
     Group: ({ children }: { children: React.ReactNode }) => require('react').createElement(require('react').Fragment, null, children),
   }),
 }));
@@ -139,6 +144,7 @@ it('preserves ordinary app authentication after an unauthenticated recovery retr
   await act(async () => { view.rerender(<AppNavigator />); });
   expect(mockNavigators.at(-1)?.initialRouteName).toBe('AuthCheck');
   expect(mockRoutes).toContain('AuthCheck');
+  expect(mockAuthOptions).toMatchObject({ gestureEnabled: false, presentation: 'fullScreenModal', headerShown: false });
 });
 
 it('does not route a cashier session to generic AuthCheck on resume', async () => {
@@ -173,6 +179,16 @@ it('records real backgrounding and checks app lock even while a prompt flag is s
   expect(await AsyncStorage.getItem('@lastActiveTime')).not.toBeNull();
   await act(async () => { await change('active'); });
   expect(mockNavRef.navigate).toHaveBeenCalledWith('AuthCheck');
+
+  // Cancelling the system prompt can be followed by another background cycle.
+  // Removing the temporary privacy cover must reveal the same lock.
+  mockNavRef.navigate.mockClear();
+  mockNavRef.getRootState.mockReturnValueOnce({
+    routes: [{ name: 'MainTabs' }, { name: 'AuthCheck' }, { name: 'PrivacyOverlay' }], index: 2,
+  });
+  await act(async () => { await change('background'); });
+  await act(async () => { await change('active'); });
+  expect(mockNavRef.navigate).not.toHaveBeenCalledWith('AuthCheck');
   view.unmount(); listener.mockRestore();
 });
 
