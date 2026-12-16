@@ -31,10 +31,12 @@ jest.mock('../../services/bitcoin', () => ({
 }));
 
 let wallet: any;
-const speed = { l1BroadcastFeeSat: 100, userFeeSat: 5 };
-const quote = { senderFeeMsat: 105000, recipientFeeMsat: 0, prepareResponse: {
-    paymentMethod: { inner: { feeQuote: { speedSlow: speed, speedMedium: speed, speedFast: speed } } },
-} };
+const speed = { l1BroadcastFeeSat: BigInt(100), userFeeSat: BigInt(5) };
+const quote = {
+    paymentMethod: { tag: 'BitcoinAddress', inner: { feeQuote: {
+        speedSlow: speed, speedMedium: speed, speedFast: { ...speed, userFeeSat: BigInt(10) },
+    } } },
+};
 
 beforeEach(() => {
     jest.clearAllMocks();
@@ -100,13 +102,13 @@ it.each(['1.500', '5,500', '-5000', '5000x'])('does not rewrite a top-up of %s i
 
 it('discards a late withdrawal quote after changing destination', async () => {
     let finish!: (q: typeof quote) => void;
-    wallet.prepareWithdrawToOnchain.mockResolvedValueOnce(quote).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    wallet.prepareWithdrawToOnchain.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
     const screen = render(<WithdrawToOnchainScreen />);
-    await screen.findAllByText('105 sats');
-    expect(wallet.prepareWithdrawToOnchain).toHaveBeenCalledTimes(1);
+    expect(wallet.prepareWithdrawToOnchain).not.toHaveBeenCalled();
     fireEvent.changeText(screen.getByPlaceholderText('0.00'), '5000');
     fireEvent.press(screen.getByText('Review withdrawal'));
-    expect(wallet.prepareWithdrawToOnchain).toHaveBeenCalledTimes(2);
+    expect(wallet.prepareWithdrawToOnchain).toHaveBeenCalledTimes(1);
+    expect(wallet.prepareWithdrawToOnchain).toHaveBeenCalledWith('btc-address', 5000);
     fireEvent.press(screen.getByText('External'));
     await act(async () => { finish(quote); });
     expect(screen.queryByText('Confirm withdrawal')).toBeNull();
@@ -169,11 +171,30 @@ it('does not send an old quote after a custom rate is cleared', async () => {
 
 it('keeps the withdrawal tier and clears the review after submission', async () => {
     const screen = render(<WithdrawToOnchainScreen />);
-    await screen.findAllByText('105 sats');
     fireEvent.press(screen.getByText('Fast'));
     fireEvent.changeText(screen.getByPlaceholderText('0.00'), '5000');
     fireEvent.press(screen.getByText('Review withdrawal'));
-    fireEvent.press(await screen.findByText('Confirm withdrawal'));
-    await waitFor(() => expect(wallet.withdrawToOnchain).toHaveBeenCalledWith(quote.prepareResponse, 'fast'));
+    expect(await screen.findByText('110 sats')).toBeTruthy();
+    expect(screen.getByText('5,110 sats')).toBeTruthy();
+    fireEvent.press(screen.getByText('Confirm withdrawal'));
+    await waitFor(() => expect(wallet.withdrawToOnchain).toHaveBeenCalledWith(quote, 'fast'));
     expect(screen.queryByText('Confirm withdrawal')).toBeNull();
+});
+
+it('allows retry after a rejected or incomplete fee quote without exposing SDK errors', async () => {
+    wallet.prepareWithdrawToOnchain
+        .mockRejectedValueOnce(new Error('sdkError.SparkError Failed to fetch fee estimates'))
+        .mockResolvedValueOnce({ paymentMethod: { tag: 'BitcoinAddress', inner: { feeQuote: {} } } });
+    const screen = render(<WithdrawToOnchainScreen />);
+    fireEvent.changeText(screen.getByPlaceholderText('0.00'), '5000');
+    expect(wallet.prepareWithdrawToOnchain).not.toHaveBeenCalled();
+    for (let attempt = 0; attempt < 2; attempt++) {
+        fireEvent.press(screen.getByText('Review withdrawal'));
+        expect(await screen.findByText(/Couldn’t get a withdrawal fee/)).toBeTruthy();
+        expect(screen.queryByText(/SparkError/)).toBeNull();
+        expect(screen.queryByText('Confirm withdrawal')).toBeNull();
+    }
+    fireEvent.press(screen.getByText('Review withdrawal'));
+    expect(await screen.findByText('Confirm withdrawal')).toBeTruthy();
+    expect(wallet.withdrawToOnchain).not.toHaveBeenCalled();
 });

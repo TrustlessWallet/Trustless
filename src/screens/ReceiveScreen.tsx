@@ -667,7 +667,7 @@ const ReceiveScreen = () => {
                           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16, height: '100%', width: '100%' }}>
                             {lightningAddress ? (
                               <Text style={{ fontSize: 14, fontWeight: 'bold' }} numberOfLines={1} ellipsizeMode="middle">
-                                <Text style={{ color: theme.colors.primary, fontWeight: '700' }}>{lightningAddress.split('@')[0]}</Text>
+                                <Text style={{ color: theme.colors.bitcoin }}>{lightningAddress.split('@')[0]}</Text>
                                 <Text style={{ color: theme.colors.primary }}>@{lightningAddress.split('@').slice(1).join('@')}</Text>
                               </Text>
                             ) : (

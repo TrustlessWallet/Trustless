@@ -1,4 +1,5 @@
 import { ActionButton } from '../components/ActionButton';
+import type { PrepareSendPaymentResponse } from '@breeztech/breez-sdk-spark-react-native';
 import React, { useState, useEffect, useMemo } from 'react';
 import { View, StyleSheet, TouchableOpacity, ActivityIndicator, Alert, ScrollView, Keyboard } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
@@ -14,6 +15,17 @@ import { useKeyboardScroll } from '../hooks/useKeyboardScroll';
 import * as Clipboard from 'expo-clipboard';
 import { authenticate_transaction_action } from '../services/authState';
 
+
+function readFees(speed?: { l1BroadcastFeeSat: bigint; userFeeSat: bigint }) {
+    if (speed?.l1BroadcastFeeSat == null || speed.userFeeSat == null) return null;
+    const miner = Number(speed.l1BroadcastFeeSat);
+    const service = Number(speed.userFeeSat);
+    const total = miner + service;
+    if (![miner, service, total].every(value => Number.isSafeInteger(value) && value >= 0)) return null;
+    return { miner, service, total };
+}
+
+type FeeTier = 'slow' | 'normal' | 'fast';
 
 export const WithdrawToOnchainScreen: React.FC = () => {
     const { activeWallet, isLightningInitialized } = useWallet();
@@ -52,16 +64,18 @@ const TransferForm = () => {
     const [destMode, setDestMode] = useState<'own' | 'custom'>('own');
     const [ownAddress, setOwnAddress] = useState<string>('');
     const [customAddress, setCustomAddress] = useState<string>('');
-    const [selectedFeeTier, setSelectedFeeTier] = useState<'slow' | 'normal' | 'fast'>('normal');
+    const [selectedFeeTier, setSelectedFeeTier] = useState<FeeTier>('normal');
 
     const [reviewStatus, setReviewStatus] = useState<'idle' | 'reviewing' | 'reviewed'>('idle');
     const [executing, setExecuting] = useState(false);
 
     const [localValidationErr, setLocalValidationErr] = useState<string | null>(null);
     const [calculationError, setCalculationError] = useState<string | null>(null);
-    const [feeEstimates, setFeeEstimates] = useState<{ slow: number; normal: number; fast: number } | null>(null);
-
-    const [txMetrics, setTxMetrics] = useState<{ totalFeeSats: number; prepareResponse: any } | null>(null);
+    const [txMetrics, setTxMetrics] = useState<{
+        fees: Record<FeeTier, ReturnType<typeof readFees>>;
+        prepareResponse: PrepareSendPaymentResponse;
+    } | null>(null);
+    const selectedFees = txMetrics?.fees[selectedFeeTier];
 
     useEffect(() => {
         if (activeWallet) {
@@ -71,32 +85,6 @@ const TransferForm = () => {
             }
         }
     }, [activeWallet?.address]);
-
-    useEffect(() => {
-        const fetchFeeEstimates = async () => {
-            if (!activeWallet || !isLightningInitialized) return;
-
-            try {
-                const sampleAmount = 10000;
-                const sampleAddress = activeWallet.address;
-
-                const estimate = await prepareWithdrawToOnchain(sampleAddress, sampleAmount, 'normal');
-                const quote = estimate.prepareResponse?.paymentMethod?.inner?.feeQuote;
-                if (!mounted.current || !quote?.speedSlow || !quote.speedMedium || !quote.speedFast) return;
-                const fee = (tier: typeof quote.speedSlow) =>
-                    Number(tier.l1BroadcastFeeSat) + Number(tier.userFeeSat ?? 0);
-                setFeeEstimates({
-                    slow: fee(quote.speedSlow),
-                    normal: fee(quote.speedMedium),
-                    fast: fee(quote.speedFast)
-                });
-            } catch (error) {
-                console.error('Failed to fetch fee estimates:', error);
-            }
-        };
-
-        fetchFeeEstimates();
-    }, [activeWallet?.id, isLightningInitialized]);
 
     useEffect(() => {
         if (reviewStatus === 'reviewed') {
@@ -146,53 +134,36 @@ const TransferForm = () => {
         setCalculationError(null);
 
         try {
-            const estimate = await prepareWithdrawToOnchain(activeDestination, amountSats, selectedFeeTier);
-
+            const prepareResponse = await prepareWithdrawToOnchain(activeDestination, amountSats);
             if (!mounted.current || request !== revision.current) return;
-            let totalFeeSats = Math.ceil((estimate.senderFeeMsat + estimate.recipientFeeMsat) / 1000);
 
-            if (totalFeeSats === 0 && estimate.prepareResponse) {
-                const pr = estimate.prepareResponse;
-                const pm = pr.paymentMethod?.inner || pr.paymentMethod;
-
-                let tierKey = 'speedMedium';
-                if (selectedFeeTier === 'fast') tierKey = 'speedFast';
-                if (selectedFeeTier === 'slow') tierKey = 'speedSlow';
-
-                const possibleFees = [
-                    pm?.feeQuote?.[tierKey]?.totalFeeSat,
-                    pm?.feeQuote?.[tierKey]?.fee,
-                    pr.feeSats, pr.feesFeeSats, pr.fee, pr.fees,
-                    pm?.fee, pm?.totalFeeSat, pm?.fees, pm?.lightningFeeSats
-                ];
-
-                for (const fee of possibleFees) {
-                    if (fee !== undefined && fee !== null) {
-                        const parsedFee = Number(fee);
-                        if (parsedFee > 0) {
-                            totalFeeSats = parsedFee;
-                            break;
-                        }
-                    }
-                }
+            const method = prepareResponse.paymentMethod;
+            const quote = method?.tag === 'BitcoinAddress' ? method.inner.feeQuote : undefined;
+            const fees = {
+                slow: readFees(quote?.speedSlow),
+                normal: readFees(quote?.speedMedium),
+                fast: readFees(quote?.speedFast),
+            };
+            const selected = fees[selectedFeeTier];
+            if (!selected || !Number.isSafeInteger(amountSats + selected.total)) {
+                throw new Error('Invalid withdrawal quote');
             }
-
-            // The SDK quote validates spendability; the displayed balance may be stale.
-            setTxMetrics({ totalFeeSats, prepareResponse: estimate.prepareResponse });
+            setTxMetrics({ fees, prepareResponse });
             setReviewStatus('reviewed');
-        } catch (err: any) {
+        } catch (err) {
             if (!mounted.current || request !== revision.current) return;
-            let errorMsg = err.message || "Could not prepare the withdrawal transaction.";
-            if (errorMsg.toLowerCase().includes("invalidinput") || errorMsg.toLowerCase().includes("invalid input")) {
-                errorMsg = "Amount is too low";
-            }
-            setCalculationError(errorMsg);
+            const message = err instanceof Error ? err.message : '';
+            setCalculationError(/insufficient|not enough|balance too low/i.test(message)
+                ? 'Not enough Lightning balance to cover the amount and fees.'
+                : /amount too low|below minimum/i.test(message)
+                    ? 'Amount is too low.'
+                    : 'Couldn’t get a withdrawal fee. Try again.');
             setReviewStatus('idle');
         }
     };
 
     const handleExecuteWithdrawal = async () => {
-        if (!txMetrics || !activeWallet || !activeDestination || submitting.current) return;
+        if (!txMetrics || !selectedFees || !activeWallet || !activeDestination || submitting.current) return;
         const request = revision.current;
         submitting.current = true;
         setExecuting(true);
@@ -231,24 +202,6 @@ const TransferForm = () => {
                 })}
             </Text>
         );
-    };
-
-    const getMinerFee = () => {
-        if (!txMetrics) return 0;
-        const quote = txMetrics.prepareResponse?.paymentMethod?.inner?.feeQuote;
-        let tierKey = 'speedMedium';
-        if (selectedFeeTier === 'fast') tierKey = 'speedFast';
-        if (selectedFeeTier === 'slow') tierKey = 'speedSlow';
-        return Number(quote?.[tierKey]?.l1BroadcastFeeSat || 0);
-    };
-
-    const getLspFee = () => {
-        if (!txMetrics) return 0;
-        const quote = txMetrics.prepareResponse?.paymentMethod?.inner?.feeQuote;
-        let tierKey = 'speedMedium';
-        if (selectedFeeTier === 'fast') tierKey = 'speedFast';
-        if (selectedFeeTier === 'slow') tierKey = 'speedSlow';
-        return Number(quote?.[tierKey]?.userFeeSat || 0);
     };
 
     const displayError = localValidationErr || calculationError;
@@ -370,16 +323,18 @@ const TransferForm = () => {
                                 {(['slow', 'normal', 'fast'] as const).map((key) => (
                                     <TouchableOpacity
                                         key={key}
-                                        onPress={() => { setSelectedFeeTier(key); resetReviewState(); }}
+                                        onPress={() => { if (selectedFeeTier !== key) { setSelectedFeeTier(key); resetReviewState(); } }}
                                         style={[styles.feeOption, selectedFeeTier === key && styles.feeOptionActive]}
                                         disabled={executing || reviewStatus === 'reviewing'}
                                     >
                                         <Text style={[styles.feeOptionText, selectedFeeTier === key ? styles.feeOptionTextActive : {}]}>
                                             {key.charAt(0).toUpperCase() + key.slice(1)}
                                         </Text>
-                                        <Text style={[styles.feeOptionRate, selectedFeeTier === key ? styles.feeOptionRateActive : {}]}>
-                                            {feeEstimates ? `${feeEstimates[key].toLocaleString()} sats` : '~ sats'}
-                                        </Text>
+                                        {txMetrics?.fees[key] && (
+                                            <Text style={[styles.feeOptionRate, selectedFeeTier === key && styles.feeOptionRateActive]}>
+                                                {txMetrics.fees[key].total.toLocaleString()} sats
+                                            </Text>
+                                        )}
                                     </TouchableOpacity>
                                 ))}
                             </View>
@@ -429,7 +384,7 @@ const TransferForm = () => {
                                 <Text style={styles.totalLabel}>Miner fee</Text>
                                 <View style={styles.valueContainer}>
                                     <Text style={[styles.value, reviewStatus !== 'reviewed' && styles.valueMuted]}>
-                                        {reviewStatus === 'reviewed' && txMetrics ? getMinerFee().toLocaleString() : '--'} sats
+                                        {reviewStatus === 'reviewed' && selectedFees ? selectedFees.miner.toLocaleString() : '--'} sats
                                     </Text>
                                 </View>
                             </View>
@@ -437,15 +392,15 @@ const TransferForm = () => {
                                 <Text style={styles.totalLabel}>LSP fee</Text>
                                 <View style={styles.valueContainer}>
                                     <Text style={[styles.value, reviewStatus !== 'reviewed' && styles.valueMuted]}>
-                                        {reviewStatus === 'reviewed' && txMetrics ? getLspFee().toLocaleString() : '--'} sats
+                                        {reviewStatus === 'reviewed' && selectedFees ? selectedFees.service.toLocaleString() : '--'} sats
                                     </Text>
                                 </View>
                             </View>
                             <View style={styles.detailRow}>
                                 <Text style={styles.totalLabel}>Total</Text>
                                 <Text style={[styles.totalValue, reviewStatus !== 'reviewed' && styles.valueMuted]}>
-                                    {reviewStatus === 'reviewed' && txMetrics && amountStr
-                                        ? (parseInt(amountStr, 10) + txMetrics.totalFeeSats).toLocaleString()
+                                    {reviewStatus === 'reviewed' && selectedFees && amountStr
+                                        ? (parseInt(amountStr, 10) + selectedFees.total).toLocaleString()
                                         : '--'} sats
                                 </Text>
                             </View>
@@ -585,6 +540,7 @@ const getStyles = (theme: Theme) => StyleSheet.create({
         gap: 8,
     },
     feeOption: {
+        minHeight: 44,
         flex: 1,
         paddingVertical: 8,
         paddingHorizontal: 2,
@@ -626,6 +582,7 @@ const getStyles = (theme: Theme) => StyleSheet.create({
         marginTop: 6,
     },
     statusText: {
+        flexShrink: 1,
         fontSize: 14,
         color: theme.colors.muted,
     },

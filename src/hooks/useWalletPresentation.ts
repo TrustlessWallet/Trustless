@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { AccessibilityInfo, Animated } from 'react-native';
 
 // Fade only the newly committed value. Never interpolate money, retain a
@@ -42,29 +42,4 @@ export function useBalanceOpacity(scope: string, value: number | null) {
     return () => animation.stop();
   }, [scope, value, opacity]);
   return opacity;
-}
-
-const STALE_AFTER = 5 * 60 * 1000;
-
-export function useSyncLabel(syncing: boolean, offline: boolean, failed: boolean, updatedAt?: number | null) {
-  const [busy, setBusy] = useState(false);
-  const [expired, setExpired] = useState<number | null>(null);
-  useEffect(() => {
-    if (!syncing) {
-      setBusy(false);
-      return;
-    }
-    // Avoid flashing a message during a fast refresh.
-    const timer = setTimeout(() => setBusy(true), 500);
-    return () => clearTimeout(timer);
-  }, [syncing]);
-  useEffect(() => {
-    if (!updatedAt) return;
-    const timer = setTimeout(() => setExpired(updatedAt), Math.max(0, updatedAt + STALE_AFTER - Date.now()));
-    return () => clearTimeout(timer);
-  }, [updatedAt]);
-  if (offline) return 'Offline';
-  if (syncing && busy) return 'Syncing…';
-  if (failed || (updatedAt && expired === updatedAt)) return 'May be out of date · Pull to refresh';
-  return null;
 }

@@ -122,6 +122,7 @@ export type RootStackParamList = {
   VerifyMnemonic: { mnemonic: string; name?: string };
   RecoverWallet: undefined;
   ImportWatchOnly: undefined;
+  ManageLiquidity: undefined;
   LightningTopUp: undefined;
   WithdrawToOnchain: undefined;
   UnilateralExit: undefined;

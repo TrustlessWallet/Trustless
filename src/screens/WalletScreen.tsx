@@ -1,9 +1,9 @@
 import { ActionButton } from '../components/ActionButton';
-import { useBalanceOpacity, useSyncLabel } from '../hooks/useWalletPresentation';
+import { useBalanceOpacity } from '../hooks/useWalletPresentation';
 import TransactionRow from '../components/TransactionRow';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useEffect, useMemo, useCallback, useRef, useContext } from 'react';
-import { View, StyleSheet, TouchableOpacity, ActivityIndicator, Animated, RefreshControl, Modal, Pressable, Vibration, Easing, useWindowDimensions, Platform } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ActivityIndicator, Animated, RefreshControl, Vibration, Easing, useWindowDimensions, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { scanLightningInvoice, finish_nfc_scanning, NfcCancelledError, NfcUnsupportedError } from '../services/nfc';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,7 +21,6 @@ import { useWalletTransactions, useTipHeight } from '../hooks/useBalance';
 import { LinearGradient } from 'expo-linear-gradient';
 import { GlassView } from '../components/GlassView';
 import { resolveLnurlOrAddress } from '../services/lnurl';
-import { GestureDetector, Gesture, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { authenticate_transaction_action } from '../services/authState';
 import { useWalletMode } from '../contexts/WalletModeContext';
 import { useTerminalEntry } from '../hooks/useTerminalEntry';
@@ -32,13 +31,10 @@ import { useWalletBackupReminder } from '../hooks/useWalletBackupReminder';
 
 const HIDE_WALLET_BALANCE_KEY = '@hideWalletBalance';
 const DEFAULT_WALLET_MODE_KEY = '@defaultWalletMode';
-const SHEET_CLOSED_OFFSET = 340;
-const SHEET_DISMISS_THRESHOLD = 90;
 const NFC_HOLD_DURATION = 400;
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'MainTabs'>;
 
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 const extractSatsFromBolt11 = (invoice: string): number => {
     const match = invoice.toLowerCase().match(/^ln(bc|tb|bcrt)(\d+)([munp]?)/);
@@ -86,7 +82,7 @@ const WalletScreen = () => {
         lightningInitError,
         lightningSyncing,
         lightningSyncError, lightningLastSyncedAt,
-        balanceFetchStatus, balanceSyncFailed, balanceUpdatedAt,
+        balanceFetchStatus, balanceSyncFailed,
         isWalletSwitching
     } = useWallet();
   const appNotice = useAppNotice(activeWallet?.id ?? 'no-wallet');
@@ -99,25 +95,16 @@ const WalletScreen = () => {
     const watchOnly = activeWallet?.type === 'watch-only';
     const isLightningMode = lightningSelected && !watchOnly;
     const [isManualRefreshing, setIsManualRefreshing] = useState(false);
-    const [isSheetMounted, setIsSheetMounted] = useState(false);
     const refreshDrag = useRef({ armed: false, dragging: false, distance: 0, releasedAt: 0 });
 
     const isFocused = useIsFocused();
-    const hideBalance = balanceHidden || !isFocused || isWalletSwitching;
+    const hideBalance = balanceHidden || isWalletSwitching;
     const reveal = useContext(RevealContext);
     const { walletId: backupReminderWalletId, ready: backupReminderReady } = useWalletBackupReminder(activeWallet?.type === 'standard' ? activeWallet.id : null, NETWORK_NAME, isFocused);
     const focusedRef = useRef(isFocused);
     focusedRef.current = isFocused;
     useTipHeight(!reveal && !!activeWallet && isFocused && !isLightningMode);
     const scrollY = useRef(new Animated.Value(0)).current;
-
-    const sheetTranslateY = useRef(new Animated.Value(SHEET_CLOSED_OFFSET)).current;
-
-    const backdropOpacity = sheetTranslateY.interpolate({
-        inputRange: [0, SHEET_CLOSED_OFFSET],
-        outputRange: [1, 0],
-        extrapolate: 'clamp',
-    });
 
     const shadowOpacity = scrollY.interpolate({
         inputRange: [100, 140],
@@ -170,11 +157,6 @@ const WalletScreen = () => {
     const offline = isLightningMode
         ? /\boffline\b/i.test(lightningInitError || lightningSyncError || '')
         : balanceFetchStatus === 'paused' || historyFetchStatus === 'paused';
-    const syncLabel = useSyncLabel(
-        isManualRefreshing || (isLightningMode ? isLightningLoading : balanceFetchStatus === 'fetching' || historyFetchStatus === 'fetching'),
-        offline, isLightningMode ? lightningUnavailable : balanceSyncFailed || transactionsUnavailable,
-        isLightningMode ? lightningLastSyncedAt : balanceUpdatedAt,
-    );
     const waitingForBalance = isLightningMode
         ? !isLightningInitialized && !lightningLastSyncedAt && !lightningBalance
         : !activeWallet?.derivedAddressInfoCache.length && (offline || balanceSyncFailed);
@@ -184,7 +166,7 @@ const WalletScreen = () => {
     );
     const walletName = activeWallet?.name || 'Wallet';
     const availableWidth = screenWidth - insets.left - insets.right;
-    const selectorWidth = Math.max(92, Math.min(availableWidth - (watchOnly ? 48 : 200), 232, Math.max(128, walletName.length * 10 + 48)));
+    const selectorWidth = Math.max(92, Math.min(availableWidth - (watchOnly ? 48 : 200), 232, Math.max(128, walletName.length * 10 + (watchOnly ? 46 : 26))));
     const isToggleDisabled = isWalletSwitching || activeWallet?.type === 'watch-only';
 
     // Explicitly stops and resets the native-driven sonar ring animations.
@@ -286,57 +268,6 @@ const WalletScreen = () => {
         outputRange: [0, 60],
         extrapolate: 'clamp',
     });
-
-    const openLiquiditySheet = useCallback(() => {
-        setIsSheetMounted(true);
-        sheetTranslateY.setValue(SHEET_CLOSED_OFFSET);
-        Animated.spring(sheetTranslateY, {
-            toValue: 0,
-            useNativeDriver: true,
-            damping: 20,
-            stiffness: 220,
-            mass: 0.9,
-        }).start();
-    }, [sheetTranslateY]);
-
-    const closeLiquiditySheet = useCallback((onDone?: () => void) => {
-        Animated.timing(sheetTranslateY, {
-            toValue: SHEET_CLOSED_OFFSET,
-            duration: 200,
-            useNativeDriver: true,
-        }).start(() => {
-            setIsSheetMounted(false);
-            onDone?.();
-        });
-    }, [sheetTranslateY]);
-
-    const dragStartY = useRef(0);
-
-    const panGesture = Gesture.Pan()
-        .activeOffsetY(10)
-        .failOffsetX([-15, 15])
-        .runOnJS(true)
-        .onStart(() => {
-            dragStartY.current = 0;
-        })
-        .onUpdate((e) => {
-            if (e.translationY > 0) {
-                sheetTranslateY.setValue(e.translationY);
-            }
-        })
-        .onEnd((e) => {
-            if (e.translationY > SHEET_DISMISS_THRESHOLD || e.velocityY > 800) {
-                closeLiquiditySheet();
-            } else {
-                Animated.spring(sheetTranslateY, {
-                    toValue: 0,
-                    useNativeDriver: true,
-                    damping: 20,
-                    stiffness: 220,
-                    mass: 0.9,
-                }).start();
-            }
-        });
 
     const handleNfcPay = useCallback(async () => {
     appNotice.dismiss();
@@ -462,9 +393,8 @@ const WalletScreen = () => {
             const savedPref = await AsyncStorage.getItem(HIDE_WALLET_BALANCE_KEY);
             if (current) setHideBalance(savedPref !== null && savedPref !== 'false');
         };
-        if (!isFocused) setHideBalance(true);
         if (isFocused) {
-            void loadPreference().catch(() => {}).finally(() => { if (current) setBalancePreferenceReady(true); });
+            void loadPreference().catch(() => { if (current) setHideBalance(true); }).finally(() => { if (current) setBalancePreferenceReady(true); });
         }
         return () => { current = false; };
     }, [isFocused]);
@@ -719,7 +649,7 @@ const WalletScreen = () => {
 
                                 <TouchableOpacity activeOpacity={1}
                                     accessibilityRole="button"
-                                    accessibilityLabel={`Switch wallet, ${walletName}`}
+                                    accessibilityLabel={`Switch wallet, ${walletName}${watchOnly ? ', watch-only' : ''}`}
                                     disabled={isWalletSwitching}
                                     hitSlop={{ top: 4, bottom: 4 }}
                                     onPressIn={() => animateGlass(nameGlassScale, true)}
@@ -728,6 +658,7 @@ const WalletScreen = () => {
                                     <Animated.View style={{ transform: [{ scale: nameGlassScale }] }}>
                                         <GlassView style={{ overflow: 'visible' }} width={selectorWidth} height={36} shape="capsule" interactive={true}>
                                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%', paddingHorizontal: 12 }}>
+                                                {watchOnly && <Feather name="eye" size={15} color={theme.colors.muted} />}
                                                 <Text
                                                     style={styles.walletName}
                                                     numberOfLines={1}
@@ -735,7 +666,6 @@ const WalletScreen = () => {
                                                 >
                                                     {walletName}
                                                 </Text>
-                                                <Feather name="chevron-down" size={14} color={theme.colors.muted} />
                                             </View>
                                         </GlassView>
                                     </Animated.View>
@@ -751,10 +681,10 @@ const WalletScreen = () => {
                                 style={styles.balanceContainer}
                                 disabled={isWalletSwitching || waitingForBalance}
                                 accessibilityRole="button"
-                                accessibilityHint={isLightningMode ? 'Opens Lightning balance options' : 'Opens balance details'}
+                                accessibilityHint={isLightningMode ? 'Manage liquidity' : 'Opens balance details'}
                                 onPress={() =>
                                     isLightningMode
-                                        ? openLiquiditySheet()
+                                        ? navigation.navigate('ManageLiquidity')
                                         : navigation.navigate('BalanceDetail', { utxos: [] })
                                 }
                             >
@@ -776,11 +706,6 @@ const WalletScreen = () => {
                             <View style={styles.balanceSideSpacerRight} />
                         </View>
 
-                        <View style={styles.statusLine}>
-                            {(watchOnly || syncLabel) && <Text style={styles.caption}>
-                                {[watchOnly && 'Watch-only', syncLabel].filter(Boolean).join(' · ')}
-                            </Text>}
-                        </View>
                         <View style={styles.actionsWrapper}>
                             <View style={styles.actionsContainer}>
                                 <TouchableOpacity
@@ -859,7 +784,6 @@ const WalletScreen = () => {
                                     <Text style={styles.iconActionText}>Send</Text>
                                 </TouchableOpacity>
                             </View>
-                            {isLightningMode && <Text style={styles.caption}>{isScanningNfc ? 'Hold near the NFC tag' : 'Hold Send to pay with NFC'}</Text>}
                         </View>
                     </View>
                 }
@@ -894,38 +818,6 @@ const WalletScreen = () => {
                 }
             />
 
-            <Modal visible={isSheetMounted} transparent animationType="none" onRequestClose={() => closeLiquiditySheet()}>
-                <GestureHandlerRootView style={{ flex: 1 }}>
-                    <View style={styles.sheetOverlay}>
-                        <AnimatedPressable
-                            style={[styles.sheetBackdrop, { opacity: backdropOpacity }]}
-                            onPress={() => closeLiquiditySheet()}
-                        />
-
-                        <GestureDetector gesture={panGesture}>
-                            <Animated.View style={[styles.sheetContent, { transform: [{ translateY: sheetTranslateY }] }]}>
-                                <View style={styles.dragZone}>
-                                    <View style={styles.sheetHandle} />
-                                    <Text style={styles.sheetTitle}>Manage liquidity</Text>
-                                    <Text style={styles.sheetSubtitle}>Move funds between your on-chain and lightning wallets.</Text>
-                                </View>
-
-                                <View style={styles.sheetButtonRow}>
-                                    <View style={styles.sheetActionCol}>
-                                        <ActionButton label="Top-up" icon="plus" onPress={() => closeLiquiditySheet(() => navigation.navigate('LightningTopUp' as any))} />
-                                        <Text style={styles.sheetButtonSub}>On-chain to Lightning</Text>
-                                    </View>
-
-                                    <View style={styles.sheetActionCol}>
-                                        <ActionButton label="Withdraw" icon="minus" onPress={() => closeLiquiditySheet(() => navigation.navigate('WithdrawToOnchain' as any))} />
-                                        <Text style={styles.sheetButtonSub}>Lightning to on-chain</Text>
-                                    </View>
-                                </View>
-                            </Animated.View>
-                        </GestureDetector>
-                    </View>
-                </GestureHandlerRootView>
-            </Modal>
         </SafeAreaView>{appNotice.pill}</View>
     );
 };
@@ -937,14 +829,6 @@ const getStyles = (theme: Theme, screenHeight: number) => StyleSheet.create({
         left: 0,
         right: 0,
         bottom: 0,
-    },
-    sheetBackdrop: {
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        backgroundColor: 'rgba(0,0,0,0.4)',
     },
     nativeTopHeaderBar: {
         position: 'absolute',
@@ -1048,6 +932,7 @@ const getStyles = (theme: Theme, screenHeight: number) => StyleSheet.create({
         alignItems: 'center',
         width: '100%',
         minHeight: 50,
+        marginBottom: 28,
         paddingHorizontal: 16,
     },
     balanceSideSpacer: {
@@ -1073,14 +958,10 @@ const getStyles = (theme: Theme, screenHeight: number) => StyleSheet.create({
     orangeSymbol: {
         color: theme.colors.bitcoin
     },
-    statusLine: { minHeight: 30, paddingHorizontal: 20, paddingBottom: 8, justifyContent: 'center' },
-    caption: { color: theme.colors.muted, fontSize: 12, lineHeight: 17, textAlign: 'center' },
     actionsWrapper: {
         width: '100%',
         alignItems: 'center',
         minHeight: 120,
-        gap: 8,
-        paddingBottom: 12,
     },
     actionsContainer: {
         flexDirection: 'row',
@@ -1155,55 +1036,6 @@ const getStyles = (theme: Theme, screenHeight: number) => StyleSheet.create({
     loadingIndicator: {
         marginTop: 40,
         color: theme.colors.primary
-    },
-    sheetOverlay: {
-        flex: 1,
-        justifyContent: 'flex-end',
-    },
-    sheetContent: {
-        backgroundColor: theme.colors.background,
-        borderTopLeftRadius: 24,
-        borderTopRightRadius: 24,
-        paddingHorizontal: 24,
-        paddingTop: 16,
-        paddingBottom: 64,
-    },
-    dragZone: {},
-    sheetHandle: {
-        width: 40,
-        height: 4,
-        borderRadius: 2,
-        backgroundColor: theme.colors.border,
-        alignSelf: 'center',
-        marginBottom: 8,
-    },
-    sheetTitle: {
-        fontSize: 20,
-        fontWeight: 'bold',
-        color: theme.colors.primary,
-        marginBottom: 8,
-    },
-    sheetSubtitle: {
-        fontSize: 14,
-        color: theme.colors.muted,
-        marginBottom: 24,
-    },
-    sheetButtonRow: {
-        flexDirection: 'row',
-        gap: 16,
-        marginTop: 4,
-    },
-    sheetActionCol: {
-        flex: 1,
-        alignItems: 'center',
-        gap: 10,
-    },
-    sheetButtonSub: {
-        fontSize: 12,
-        color: theme.colors.muted,
-        textAlign: 'center',
-        lineHeight: 16,
-        paddingHorizontal: 4,
     },
 });
 

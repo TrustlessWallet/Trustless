@@ -232,7 +232,6 @@ interface WalletContextType {
     isWalletSwitching: boolean;
     balanceFetchStatus: 'fetching' | 'paused' | 'idle';
     balanceSyncFailed: boolean;
-    balanceUpdatedAt: number;
     lightningSyncing: boolean;
     lightningSyncError: string | null;
     lightningLastSyncedAt: number | null;
@@ -283,7 +282,7 @@ interface WalletContextType {
     payLightningInvoice: (invoiceStr: string, amountSats?: number) => Promise<LightningTransaction>;
     estimateLightningFee: (invoiceStr: string, amountSats?: number) => Promise<number | null>;
     getLightningTopUpAddress: () => Promise<string>;
-    prepareWithdrawToOnchain: (address: string, amountSats: number, feeTier: 'fast' | 'normal' | 'slow') => Promise<{ senderFeeMsat: number; recipientFeeMsat: number; prepareResponse: any }>;
+    prepareWithdrawToOnchain: (address: string, amountSats: number) => Promise<breezSdk.PrepareSendPaymentResponse>;
     withdrawToOnchain: (prepareResponse: any, feeTier: 'fast' | 'normal' | 'slow') => Promise<void>;
 
     lightningAddress: string;
@@ -453,7 +452,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         });
     };
 
-    const { data: syncedWalletData, fetchStatus: balanceFetchStatus, isError: balanceSyncFailed, dataUpdatedAt: balanceUpdatedAt } = useWalletBalanceSync(networkReady ? activeWallet?.id : undefined, networkReady ? activeWalletAddresses : []);
+    const { data: syncedWalletData, fetchStatus: balanceFetchStatus, isError: balanceSyncFailed } = useWalletBalanceSync(networkReady ? activeWallet?.id : undefined, networkReady ? activeWalletAddresses : []);
 
     useEffect(() => {
         if (syncedWalletData && activeWallet) {
@@ -1169,48 +1168,16 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         }
     };
 
-    const prepareWithdrawToOnchain = async (address: string, amountSats: number, feeTier: 'fast' | 'normal' | 'slow') => {
+    const prepareWithdrawToOnchain = async (address: string, amountSats: number) => {
         const { sdk, assertCurrent } = requireLightningSession();
-        try {
-            const prepareRequest = {
-                paymentRequest: breezSdk.PaymentRequest.Input.new({ input: address }), amount: BigInt(amountSats),
-                tokenIdentifier: undefined, conversionOptions: undefined, feePolicy: undefined,
-            };
-            const res = await withDeadline(traceLightningStep(lightningTraceContext(), 'sdk.prepareSendPayment', () => sdk.prepareSendPayment(prepareRequest)), 'Preparing withdrawal');
-            assertCurrent();
-            preparedWithdrawalsRef.current.set(res, sdk);
-
-            let feeSats = 0;
-
-            if (res.paymentMethod && res.paymentMethod.tag === 'BitcoinAddress') {
-                const quote = res.paymentMethod.inner.feeQuote;
-
-                if (feeTier === 'fast') {
-                    const speedObj = quote?.speedFast;
-                    const l1Fee = Number(speedObj?.l1BroadcastFeeSat || 0);
-                    const userFee = Number(speedObj?.userFeeSat || 0);
-                    feeSats = l1Fee + userFee;
-                } else if (feeTier === 'slow') {
-                    const speedObj = quote?.speedSlow;
-                    const l1Fee = Number(speedObj?.l1BroadcastFeeSat || 0);
-                    const userFee = Number(speedObj?.userFeeSat || 0);
-                    feeSats = l1Fee + userFee;
-                } else {
-                    const speedObj = quote?.speedMedium;
-                    const l1Fee = Number(speedObj?.l1BroadcastFeeSat || 0);
-                    const userFee = Number(speedObj?.userFeeSat || 0);
-                    feeSats = l1Fee + userFee;
-                }
-            }
-
-            return {
-                senderFeeMsat: feeSats * 1000,
-                recipientFeeMsat: 0,
-                prepareResponse: res
-            };
-        } catch (error: any) {
-            throw new Error(`Preparation failed: ${error.message}`);
-        }
+        const prepareRequest = {
+            paymentRequest: breezSdk.PaymentRequest.Input.new({ input: address }), amount: BigInt(amountSats),
+            tokenIdentifier: undefined, conversionOptions: undefined, feePolicy: undefined,
+        };
+        const res = await withDeadline(traceLightningStep(lightningTraceContext(), 'sdk.prepareSendPayment', () => sdk.prepareSendPayment(prepareRequest)), 'Preparing withdrawal');
+        assertCurrent();
+        preparedWithdrawalsRef.current.set(res, sdk);
+        return res;
     };
 
     const withdrawToOnchain = async (prepareResponse: any, feeTier: 'fast' | 'normal' | 'slow') => {
@@ -2267,7 +2234,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
         isLightningInitialized,
         isWalletSwitching,
-        balanceFetchStatus, balanceSyncFailed, balanceUpdatedAt,
+        balanceFetchStatus, balanceSyncFailed,
         lightningSyncing,
         lightningSyncError,
         lightningLastSyncedAt,

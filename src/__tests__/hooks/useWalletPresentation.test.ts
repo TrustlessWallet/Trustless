@@ -1,30 +1,10 @@
 import { act, renderHook } from '@testing-library/react-native';
 import { AccessibilityInfo, Animated } from 'react-native';
-import { useBalanceOpacity, useSyncLabel } from '../../hooks/useWalletPresentation';
+import { useBalanceOpacity } from '../../hooks/useWalletPresentation';
 
 afterEach(() => {
   jest.restoreAllMocks();
   jest.useRealTimers();
-});
-
-it('delays short syncs, reports stale values and clears the warning after a fresh update', () => {
-  jest.useFakeTimers();
-  const now = Date.now();
-  const view = renderHook(
-    ({ busy, time }: { busy: boolean; time: number }) => useSyncLabel(busy, false, false, time),
-    {
-      initialProps: { busy: true, time: now },
-    }
-  );
-  act(() => jest.advanceTimersByTime(499));
-  expect(view.result.current).toBeNull();
-  act(() => jest.advanceTimersByTime(1));
-  expect(view.result.current).toBe('Syncing…');
-  view.rerender({ busy: false, time: now });
-  act(() => jest.advanceTimersByTime(300000));
-  expect(view.result.current).toContain('Pull to refresh');
-  view.rerender({ busy: false, time: Date.now() });
-  expect(view.result.current).toBeNull();
 });
 
 it.each([true, false])(
