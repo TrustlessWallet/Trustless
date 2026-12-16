@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { 
   TextInput, 
   TextInputProps, 
@@ -52,29 +52,24 @@ export const StyledInput: React.FC<StyledInputProps> = ({
   
   const baseContainerStyle: ViewStyle = {
     backgroundColor: theme.colors.surface,
-    borderColor: theme.colors.border,
     borderRadius: theme.LAYOUT.radius,
     borderWidth: 1,
     alignItems: (multiline ? 'flex-start' : 'center') as 'flex-start' | 'center',
     ...(multiline ? { minHeight: theme.LAYOUT.inputHeight } : { height: theme.LAYOUT.inputHeight }),
   };
 
+  // Animate the container's own border so input backgrounds and accessories
+  // can't cover the focus indicator or clip it at the rounded corners.
+  const borderColor = useMemo(
+    () => focusAnim.interpolate({
+      inputRange: [0, 1],
+      outputRange: [theme.colors.border, theme.colors.bitcoin],
+    }),
+    [focusAnim, theme.colors.border, theme.colors.bitcoin],
+  );
+
   return (
-    <View style={[styles.container, baseContainerStyle, containerStyle]}>
-      <Animated.View 
-        pointerEvents="none"
-        style={[
-          StyleSheet.absoluteFill,
-          {
-            borderColor: theme.colors.primary,
-            borderWidth: 1,
-            borderRadius: theme.LAYOUT.radius,
-            opacity: focusAnim, 
-            margin: -1,
-          }
-        ]}
-      />
-      
+    <Animated.View style={[styles.container, baseContainerStyle, { borderColor }, containerStyle]}>
       <TextInput
         ref={ref}
         allowFontScaling
@@ -97,7 +92,7 @@ export const StyledInput: React.FC<StyledInputProps> = ({
           {rightElement}
         </View>
       )}
-    </View>
+    </Animated.View>
   );
 };
 
