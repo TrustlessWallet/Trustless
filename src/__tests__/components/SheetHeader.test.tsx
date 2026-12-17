@@ -30,6 +30,16 @@ it.each([false, true])('keeps centered sheet geometry and themed surface in dark
   expect(view.getByTestId('custom-trailing')).toBeTruthy();
 });
 
+it.each([false, true])('separates the compact header from its matching body in dark=%s', dark => {
+  mockDark = dark;
+  const view = render(<SheetHeader compact title="Items" />);
+  expect(StyleSheet.flatten(view.UNSAFE_getAllByType(View)[0].props.style)).toMatchObject({
+    height: SHEET_HEADER_HEIGHT,
+    borderBottomWidth: 1,
+    borderBottomColor: dark ? 'rgba(255,255,255,0.18)' : '#888',
+  });
+});
+
 it('disables touch and glass together while preserving the 44 point touch target', () => {
   const press = jest.fn();
   const view = render(<GlassIconButton accessibilityLabel="Export" onPress={press} visualSize={40} disabled busy><View /></GlassIconButton>);

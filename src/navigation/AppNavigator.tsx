@@ -371,6 +371,7 @@ const AppNavigator = ({ onBootReady }: { onBootReady?: () => void }) => {
           : route.name;
 
       return <SheetHeader
+        compact={options.sheetAllowedDetents === 'fitToContents'}
         title={typeof title === 'string' ? title : ''}
         trailing={options.headerRight?.({})}
       />;
