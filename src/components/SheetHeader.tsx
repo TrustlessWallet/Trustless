@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useTheme } from '../contexts/ThemeContext';
-import { SHEET_HEADER_HEIGHT, SHEET_HEADER_HORIZONTAL_PADDING, SHEET_HEADER_SIDE_WIDTH } from '../constants/theme';
+import { DARK_SMALL_SHEET_DIVIDER, SHEET_HEADER_HEIGHT, SHEET_HEADER_HORIZONTAL_PADDING, SHEET_HEADER_SIDE_WIDTH } from '../constants/theme';
 import { Text } from './StyledText';
 
 type Props = {
@@ -9,6 +9,7 @@ type Props = {
   leading?: React.ReactNode;
   trailing?: React.ReactNode;
   enabled?: boolean;
+  compact?: boolean;
 };
 
 export function useSheetHeaderColor() {
@@ -16,10 +17,12 @@ export function useSheetHeaderColor() {
   return isDark ? theme.colors.surface : theme.colors.background;
 }
 
-export default function SheetHeader({ title, leading, trailing, enabled = true }: Props) {
+export default function SheetHeader({ title, leading, trailing, enabled = true, compact = false }: Props) {
   const { theme, isDark } = useTheme();
   const backgroundColor = useSheetHeaderColor();
-  const borderBottomColor = isDark ? 'transparent' : theme.colors.border;
+  const borderBottomColor = isDark
+    ? (compact ? DARK_SMALL_SHEET_DIVIDER : 'transparent')
+    : theme.colors.border;
   return <View pointerEvents={enabled ? 'auto' : 'none'} style={[styles.header, { backgroundColor, borderBottomColor }]}>
     <View style={styles.side}>{leading}</View>
     <Text pointerEvents="none" style={[styles.title, { color: theme.colors.primary }]} numberOfLines={1}>{title}</Text>

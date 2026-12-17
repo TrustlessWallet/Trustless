@@ -4,6 +4,7 @@ import { Feather, MaterialIcons } from '@expo/vector-icons';
 import { BottomSheetScrollView, TouchableOpacity as SheetTouchable } from '@gorhom/bottom-sheet';
 import { Text } from '../StyledText';
 import { useTheme } from '../../contexts/ThemeContext';
+import { DARK_SMALL_SHEET_DIVIDER } from '../../constants/theme';
 import { BtcMapElement } from '../../services/btcmap';
 import { getCategoryIcon } from '../../services/mapCategory';
 import GlassIconButton from '../GlassIconButton';
@@ -62,7 +63,7 @@ const parseOpeningHours = (hoursString?: string): { status: 'open' | 'closed', t
 
 export default function MerchantBottomSheet({ merchant, onClose, index, onIndexChange, closing, onDismiss }: Props) {
   const { theme, isDark } = useTheme();
-  const headerDividerColor = Platform.OS === 'ios' && isDark ? 'transparent' : theme.colors.border;
+  const headerDividerColor = isDark ? DARK_SMALL_SHEET_DIVIDER : theme.colors.border;
   const tags = merchant.tags || {};
 
   const handleDirections = () => {

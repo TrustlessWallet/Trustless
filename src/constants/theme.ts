@@ -14,6 +14,7 @@ export const LAYOUT = {
   spacing: 16,
   inputHeight: 56,
 };
+export const DARK_SMALL_SHEET_DIVIDER = 'rgba(255,255,255,0.18)';
 export const SHEET_HEADER_HEIGHT = 58;
 export const SHEET_HEADER_SIDE_WIDTH = 48;
 export const SHEET_HEADER_HORIZONTAL_PADDING = 16;
