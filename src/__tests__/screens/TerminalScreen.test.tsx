@@ -441,7 +441,7 @@ it.each([false, true])('opens Quick items as a scrollable half-height sheet with
   const picker = nativeScreen(view.getByLabelText('Close item picker'));
   expect(picker.props.stackPresentation).toBe('formSheet');
   expect(picker.props.sheetAllowedDetents).toEqual([0.55]);
-  expect(picker.props.sheetCornerRadius).toBe(36);
+  expect(picker.props.sheetCornerRadius).toBe(-1); // UIKit automatic dimension
   const wrapper = picker.findByType('RNSScreenContentWrapper');
   expect(wrapper).toHaveStyle({ top: 0, bottom: 0 });
   expect(picker).toHaveStyle({ backgroundColor: dark ? '#000000' : '#fff' });

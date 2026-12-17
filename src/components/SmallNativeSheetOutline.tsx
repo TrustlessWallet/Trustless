@@ -1,30 +1,24 @@
-import React, { useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
-import { SMALL_NATIVE_SHEET_CORNER_RADIUS } from '../constants/theme';
+import React from 'react';
+import { Platform, StyleSheet, View, type ViewProps } from 'react-native';
+import { requireNativeView, requireOptionalNativeModule } from 'expo';
 import { useSheetHeaderColor } from './SheetHeader';
+
+const moduleName = 'TrustlessSheetOutline';
+const NativeOutline = Platform.OS === 'ios' && requireOptionalNativeModule(moduleName)
+  ? requireNativeView<ViewProps & { strokeColor: string }>(moduleName)
+  : null;
 
 export default function SmallNativeSheetOutline() {
   const borderColor = useSheetHeaderColor();
-  const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
   if (Platform.OS !== 'ios') return null;
 
-  // Stroke the perimeter only. A stretched native border image with mixed
-  // corner radii can paint over the glass controls inside the sheet.
-  const right = width - 0.5;
-  const bottom = height - 0.5;
-  const radius = Math.min(SMALL_NATIVE_SHEET_CORNER_RADIUS - 0.5, right / 2, bottom);
-  const outline = `M 0.5 0.5 H ${right} V ${bottom - radius}
-    a ${radius} ${radius} 0 0 1 ${-radius} ${radius} H ${0.5 + radius}
-    a ${radius} ${radius} 0 0 1 ${-radius} ${-radius} Z`;
-
-  return <View pointerEvents="none" accessibilityElementsHidden style={styles.outline}
-    onLayout={({ nativeEvent: { layout } }) => setSize(old =>
-      old.width === layout.width && old.height === layout.height ? old : { width: layout.width, height: layout.height })}>
-    {width > 1 && height > 1 && <Svg width="100%" height="100%">
-      <Path d={outline} fill="none" stroke={borderColor} strokeWidth={1} />
-    </Svg>}
-  </View>;
+  // Older binaries can still show straight edges clipped by the native sheet.
+  if (!NativeOutline) {
+    return <View pointerEvents="none" accessibilityElementsHidden
+      style={[styles.outline, { borderWidth: 1, borderColor }]} />;
+  }
+  return <NativeOutline pointerEvents="none" accessibilityElementsHidden
+    style={styles.outline} strokeColor={borderColor} />;
 }
 
 const styles = StyleSheet.create({

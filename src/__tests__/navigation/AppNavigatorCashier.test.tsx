@@ -345,9 +345,9 @@ it.each([false, true])('uses the small sheet background for every content-sized 
     contentStyle: { backgroundColor: dark ? '#000000' : '#FFFFFF' },
     headerStyle: { backgroundColor: dark ? '#1C1C1E' : '#FFFFFF' },
   });
-  for (const [name, options] of mockSmallSheets) {
+  for (const options of mockSmallSheets.values()) {
     expect(options).toMatchObject({ sheetAllowedDetents: 'fitToContents' });
     expect(options).not.toHaveProperty('contentStyle');
-    if (name !== 'WalletSetupSuccess') expect(options).toHaveProperty('sheetCornerRadius', 36);
+    expect(options).not.toHaveProperty('sheetCornerRadius');
   }
 });
