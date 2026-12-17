@@ -8,7 +8,6 @@ import { BtcMapElement } from '../../services/btcmap';
 import { getCategoryIcon } from '../../services/mapCategory';
 import GlassIconButton from '../GlassIconButton';
 import MerchantSheetFrame from './MerchantSheetFrame';
-import SmallNativeSheetOutline from '../SmallNativeSheetOutline';
 
 const DetailsScroll = Platform.OS === 'ios' ? ScrollView : BottomSheetScrollView;
 const TouchableOpacity = Platform.OS === 'ios' ? NativeTouchable : SheetTouchable;
@@ -231,7 +230,6 @@ export default function MerchantBottomSheet({ merchant, onClose, index, onIndexC
 
         </DetailsScroll>
 
-        <SmallNativeSheetOutline />
       </View>
     </MerchantSheetFrame>
   );

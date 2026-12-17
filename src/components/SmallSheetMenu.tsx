@@ -3,7 +3,6 @@ import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useTheme } from '../contexts/ThemeContext';
 import { Text } from './StyledText';
-import SmallNativeSheetOutline from './SmallNativeSheetOutline';
 
 type MenuItem = {
     icon: React.ComponentProps<typeof Feather>['name'];
@@ -27,7 +26,6 @@ export default function SmallSheetMenu({ items }: { items: MenuItem[] }) {
                     <Feather name="chevron-right" size={20} color={colors.muted} />
                 </TouchableOpacity>
             ))}
-            <SmallNativeSheetOutline />
         </View>
     );
 }

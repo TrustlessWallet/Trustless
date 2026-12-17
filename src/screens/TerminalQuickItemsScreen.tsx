@@ -5,7 +5,6 @@ import { ActivityIndicator, FlatList, ScrollView, StyleSheet, TouchableOpacity, 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { Text } from '../components/StyledText';
-import SmallNativeSheetOutline from '../components/SmallNativeSheetOutline';
 import { useTheme } from '../contexts/ThemeContext';
 import { formatTerminalBasketAmount, TerminalBasketLine, TerminalUnit } from '../services/terminal';
 import { TerminalItem } from '../services/terminalItems';
@@ -74,7 +73,6 @@ export default function TerminalQuickItemsScreen({ error = '', errorId, catalog,
       />}
     </View>
     {notice.pill}
-    <SmallNativeSheetOutline />
   </View>;
 }
 
