@@ -152,7 +152,7 @@ const BackupDisclaimerScreen = () => {
 };
 
 const get_styles = (theme: Theme) => StyleSheet.create({
-    container: { backgroundColor: theme.colors.background, padding: 24 },
+    container: { padding: 24 },
     instruction: { fontSize: 16, lineHeight: 24, color: theme.colors.primary },
     warning: { fontSize: 14, lineHeight: 21, color: theme.colors.muted, marginTop: 8, marginBottom: 16 },
     row: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 64 },

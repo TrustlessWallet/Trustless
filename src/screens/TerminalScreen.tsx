@@ -1,3 +1,4 @@
+import { smallSheetBackground } from '../constants/theme';
 import { ActionButton } from '../components/ActionButton';
 import ShopSubmissionScreen from './ShopSubmissionScreen';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -784,7 +785,7 @@ export default function TerminalScreen({ visible = true, onExit }: { visible?: b
     sheetAllowedDetents: [0.55],
     // iOS form sheets omit the wrapper's bottom constraint for content-sized sheets.
     // This sheet has a fixed detent, so its list and footer need the full viewport.
-    contentStyle: { backgroundColor: theme.colors.background, ...(Platform.OS === 'ios' && { bottom: 0 }) },
+    contentStyle: { backgroundColor: smallSheetBackground(theme), ...(Platform.OS === 'ios' && { bottom: 0 }) },
     sheetExpandsWhenScrolledToEdge: false,
     sheetGrabberVisible: false,
     gestureEnabled: true,

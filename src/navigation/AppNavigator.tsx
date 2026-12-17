@@ -1,3 +1,4 @@
+import { smallSheetBackground } from '../constants/theme';
 import { IS_TESTNET } from '../constants/network';
 import ShopSubmissionScreen from '../screens/ShopSubmissionScreen';
 import React, { useState, useEffect, useRef } from 'react';
@@ -382,6 +383,11 @@ const AppNavigator = ({ onBootReady }: { onBootReady?: () => void }) => {
     </GlassIconButton>
   );
 
+  const smallSheetOptions: NativeStackNavigationOptions = {
+    sheetAllowedDetents: 'fitToContents',
+    contentStyle: { backgroundColor: smallSheetBackground(theme) },
+  };
+
   const android_sheet_options: Partial<NativeStackNavigationOptions> = is_android ? {
     presentation: 'formSheet',
     sheetAllowedDetents: [0.95],
@@ -452,7 +458,7 @@ const AppNavigator = ({ onBootReady }: { onBootReady?: () => void }) => {
           ...android_sheet_options,
         }}>
           <Stack.Screen name="WalletSetupSuccess" component={WalletSetupSuccessScreen}
-            options={{ headerShown: false, gestureEnabled: false, sheetGrabberVisible: false, sheetAllowedDetents: 'fitToContents' }} />
+            options={{ headerShown: false, gestureEnabled: false, sheetGrabberVisible: false, ...smallSheetOptions }} />
           <Stack.Screen name="BackupIntro" component={BackupIntroScreen} options={{ title: 'Create wallet' }} />
           <Stack.Screen name="ShowMnemonic" component={ShowMnemonicScreen} options={{ title: 'Recovery phrase' }} />
           <Stack.Screen name="ShowMnemonicQR" component={ShowMnemonicQRScreen} options={{ title: 'Recovery QR' }} />
@@ -462,7 +468,7 @@ const AppNavigator = ({ onBootReady }: { onBootReady?: () => void }) => {
           <Stack.Screen name="Send" component={SendScreen} options={{ title: 'Send bitcoin' }} />
           <Stack.Screen name="ManageLiquidity" component={ManageLiquidityScreen} options={{
             title: 'Manage liquidity',
-            sheetAllowedDetents: 'fitToContents',
+            ...smallSheetOptions,
           }} />
           <Stack.Screen name="LightningTopUp" component={LightningTopUpScreen} options={{ title: 'Lightning top up' }} />
           <Stack.Screen name="UnilateralExit" component={UnilateralExitScreen} options={{ title: 'Unilateral exit' }} />
@@ -475,11 +481,11 @@ const AppNavigator = ({ onBootReady }: { onBootReady?: () => void }) => {
           <Stack.Screen name="WalletOptions" component={WalletOptionsScreen} options={{ title: 'Wallet options' }} />
           <Stack.Screen name="AddWalletOptions" component={AddWalletOptionsScreen} options={{
             title: 'Add wallet',
-            sheetAllowedDetents: 'fitToContents',
+            ...smallSheetOptions,
           }} />
           <Stack.Screen name="BackupDisclaimer" component={BackupDisclaimerScreen} options={{
             title: 'Back up wallet',
-            sheetAllowedDetents: 'fitToContents',
+            ...smallSheetOptions,
           }} />
           <Stack.Screen name="AddressBook" component={AddressBookScreen} options={{ title: 'Saved addresses' }} />
           <Stack.Screen name="AddSavedAddress" component={AddSavedAddressScreen} options={{ title: 'Add new address' }} />

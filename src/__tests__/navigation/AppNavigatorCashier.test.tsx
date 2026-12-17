@@ -12,6 +12,7 @@ let mockPromptActive = false;
 const mockRoutes: string[] = [];
 const mockContainers: { initialState?: unknown }[] = [];
 const mockNavigators: { initialRouteName?: string }[] = [];
+let mockDark = false;
 const mockSmallSheets = new Map<string, unknown>();
 jest.mock('../../screens/ManageLiquidityScreen', () => () => null);
 let mockAuthOptions: any;
@@ -19,7 +20,10 @@ const mockNavRef = { getRootState: jest.fn(() => ({ routes: [{ name: 'MainTabs' 
 
 jest.mock('../../contexts/WalletContext', () => ({ useWallet: jest.fn() }));
 jest.mock('../../contexts/WalletModeContext', () => ({ useWalletMode: jest.fn() }));
-jest.mock('../../contexts/ThemeContext', () => ({ useTheme: () => ({ theme: { colors: { background: '#fff', primary: '#000', surface: '#eee', border: '#ccc', bitcoin: '#f90' } }, isDark: false }) }));
+jest.mock('../../contexts/ThemeContext', () => ({ useTheme: () => {
+  const { LIGHT_THEME, DARK_THEME } = require('../../constants/theme');
+  return { theme: mockDark ? DARK_THEME : LIGHT_THEME, isDark: mockDark };
+} }));
 jest.mock('../../navigation/TerminalNavigation', () => ({ CashierTerminalRoot: () => null, MainRoot: () => null, TerminalRoute: () => null }));
 jest.mock('../../services/nfc', () => ({ get_is_nfc_scanning: () => false, finish_nfc_scanning: jest.fn() }));
 jest.mock('../../services/authState', () => ({ get_biometric_prompt_shown: () => mockPromptActive, set_biometric_prompt_shown: jest.fn() }));
@@ -78,7 +82,7 @@ jest.mock('@react-navigation/native-stack', () => ({
       return React.createElement(React.Fragment, null, children);
     },
     Screen: ({ name, options }: { name: string; options: unknown }) => {
-      if (['ManageLiquidity', 'AddWalletOptions', 'BackupDisclaimer'].includes(name)) mockSmallSheets.set(name, options);
+      if (['WalletSetupSuccess', 'ManageLiquidity', 'AddWalletOptions', 'BackupDisclaimer'].includes(name)) mockSmallSheets.set(name, options);
       if (name === 'AuthCheck') mockAuthOptions = options;
       mockRoutes.push(name);
       return null;
@@ -92,6 +96,8 @@ jest.mock('@expo/vector-icons', () => ({ Feather: () => null }));
 
 beforeEach(async () => {
   jest.spyOn(AppState, 'addEventListener').mockImplementation(() => ({ remove: jest.fn() }));
+  mockDark = false;
+  mockSmallSheets.clear();
   mockPromptActive = false;
   await AsyncStorage.clear();
   await AsyncStorage.setItem('@hasCompletedOnboarding', 'true');
@@ -147,11 +153,6 @@ it('preserves ordinary app authentication after an unauthenticated recovery retr
   await act(async () => { view.rerender(<AppNavigator />); });
   expect(mockNavigators.at(-1)?.initialRouteName).toBe('AuthCheck');
   expect(mockRoutes).toContain('AuthCheck');
-  expect(mockSmallSheets.size).toBe(3);
-  for (const options of mockSmallSheets.values()) {
-    expect(options).toMatchObject({ sheetAllowedDetents: 'fitToContents' });
-    expect(options).not.toHaveProperty('sheetCornerRadius');
-  }
   expect(mockAuthOptions).toMatchObject({ gestureEnabled: false, presentation: 'fullScreenModal', headerShown: false });
 });
 
@@ -331,4 +332,18 @@ it('starts biometric authentication while wallet loading is pending and avoids a
   (useWallet as jest.Mock).mockReturnValue({ wallets: [{ id: 'automatic' }], loading: false });
   await act(async () => view.rerender(<AppNavigator />));
   expect(mockNavRef.navigate).not.toHaveBeenCalledWith('AuthCheck');
+});
+
+it.each([false, true])('uses the small sheet background for every content-sized route (dark = %s)', async dark => {
+  mockDark = dark;
+  (useWalletMode as jest.Mock).mockReturnValue({ cashierState: 'off', cashierUnlockRevision: 0 });
+  render(<AppNavigator />);
+  await waitFor(() => expect(mockSmallSheets.size).toBe(4));
+  for (const options of mockSmallSheets.values()) {
+    expect(options).toMatchObject({
+      sheetAllowedDetents: 'fitToContents',
+      contentStyle: { backgroundColor: dark ? '#1C1C1E' : '#FFFFFF' },
+    });
+    expect(options).not.toHaveProperty('sheetCornerRadius');
+  }
 });
