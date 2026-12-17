@@ -1,6 +1,7 @@
 import React from 'react';
 import { BottomSheet, Group, Host, RNHostView } from '@expo/ui/swift-ui';
 import { ignoreSafeArea, interactiveDismissDisabled, presentationBackground, presentationBackgroundInteraction, presentationDetents, presentationDragIndicator } from '@expo/ui/swift-ui/modifiers';
+import { smallSheetBackground } from '../../constants/theme';
 import { useTheme } from '../../contexts/ThemeContext';
 import type { MerchantSheetProps } from './MerchantSheetFrame';
 
@@ -17,7 +18,7 @@ export default function MerchantSheetFrame({ index, onIndexChange, closing, onCl
           if (next >= 0) onIndexChange(next);
         } }),
         presentationBackgroundInteraction('enabled'), interactiveDismissDisabled(),
-        presentationDragIndicator('visible'), presentationBackground(theme.colors.background),
+        presentationDragIndicator('visible'), presentationBackground(smallSheetBackground(theme)),
         // Let the scroll viewport reach the sheet edge instead of clipping at the safe area.
         ignoreSafeArea({ regions: 'container', edges: 'bottom' }),
       ]}>

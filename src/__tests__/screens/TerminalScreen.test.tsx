@@ -28,7 +28,10 @@ jest.mock('crypto', () => require('node:crypto'));
 jest.mock('../../contexts/WalletContext', () => ({ useWallet: jest.fn(), useActiveWallet: jest.fn() }));
 const mockSetMode = jest.fn();
 jest.mock('../../contexts/WalletModeContext', () => ({ useWalletMode: () => ({ setMode: mockSetMode, changing: false, cashierState: 'off', cashierBusy: false, consumeCashierTerminalDraft: () => null }) }));
-jest.mock('../../contexts/ThemeContext', () => ({ useTheme: () => ({ theme: { colors: { background: '#fff', primary: '#000', inversePrimary: '#fff', surface: '#eee', muted: '#888', border: '#ccc', bitcoin: '#f90' }, LAYOUT: { radius: 8, inputHeight: 48 } } }) }));
+let mockDark = false;
+jest.mock('../../contexts/ThemeContext', () => ({ useTheme: () => mockDark
+  ? { theme: require('../../constants/theme').DARK_THEME, isDark: true }
+  : ({ theme: { colors: { background: '#fff', primary: '#000', inversePrimary: '#fff', surface: '#eee', muted: '#888', border: '#ccc', bitcoin: '#f90' }, LAYOUT: { radius: 8, inputHeight: 48 } } }) }));
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('react-native-qrcode-svg', () => 'QRCode');
 jest.mock('@expo/vector-icons', () => ({ Feather: (props: any) => require('react').createElement('Feather', props) }));
@@ -41,6 +44,7 @@ const validateTerminalInvoice = jest.fn();
 const verifyTerminalInvoice = jest.fn();
 
 beforeEach(async () => {
+  mockDark = false;
   mockPro.status = 'pro';
   mockPro.refresh.mockReset().mockResolvedValue(undefined);
   clearTerminalItemCacheForTests();
@@ -428,7 +432,8 @@ it('keeps manual entry on dismissal and returns to zero after removing the last 
   expect(view.getByTestId('terminal-amount').props.children).toBe('0');
 });
 
-it('opens Quick items as a scrollable half-height sheet with matching plus controls', async () => {
+it.each([false, true])('opens Quick items as a scrollable half-height sheet with matching plus controls (dark = %s)', async dark => {
+  mockDark = dark;
   await AsyncStorage.setItem('@terminalItems:v1:mainnet:wallet-a', JSON.stringify({ version: 1, walletId: 'wallet-a', network: 'mainnet', items: [{ id: 'tea', name: 'Tea', unit: 'sats', unitPrice: 250 }] }));
   const view = renderWithCurrencyMeasurement();
   await waitFor(() => expect(view.getByLabelText('Items')).toBeTruthy());
@@ -439,6 +444,7 @@ it('opens Quick items as a scrollable half-height sheet with matching plus contr
   expect(picker.props.sheetCornerRadius).toBe(-1); // Native automatic dimension
   const wrapper = picker.findByType('RNSScreenContentWrapper');
   expect(wrapper).toHaveStyle({ top: 0, bottom: 0 });
+  expect(picker).toHaveStyle({ backgroundColor: dark ? '#1C1C1E' : '#fff' });
   expect(picker.props.sheetGrabberVisible).toBe(false);
   expect(view.getByLabelText('Add Tea').findByType(Feather).props).toMatchObject({ name: 'plus', size: 20 });
   fireEvent.press(view.getByLabelText('Add Tea'));

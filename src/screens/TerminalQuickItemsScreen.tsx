@@ -39,7 +39,7 @@ export default function TerminalQuickItemsScreen({ error = '', errorId, catalog,
     return [...catalog, ...lines.filter(line => !ids.has(line.itemId)).map(line => ({ id: line.itemId, name: line.name, unit, unitPrice: line.unitPrice }))];
   }, [catalog, lines, unit]);
   const showCreate = rows.length === 0 && !onRetry && !catalogPending && !!onCreate;
-  return <View style={[styles.root, { backgroundColor: theme.colors.background }]}>
+  return <View style={styles.root}>
     <TerminalSheetHeader title="Items" closeLabel="Close item picker" onClose={onClose} />
     {/* A native wrapper keeps react-native-screens from misplacing this list in an iOS formSheet. */}
     <View collapsable={false} style={styles.scrollContainer}>

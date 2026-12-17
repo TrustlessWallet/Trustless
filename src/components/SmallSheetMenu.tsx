@@ -14,7 +14,7 @@ type MenuItem = {
 export default function SmallSheetMenu({ items }: { items: MenuItem[] }) {
     const { theme: { colors } } = useTheme();
     return (
-        <View style={[styles.container, { backgroundColor: colors.background }]}>
+        <View style={styles.container}>
             {items.map(({ icon, label, detail, onPress }) => (
                 <TouchableOpacity key={label} accessibilityRole="button" onPress={onPress}
                     style={[styles.row, { borderBottomColor: colors.border }]}>

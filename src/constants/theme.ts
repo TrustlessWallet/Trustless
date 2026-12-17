@@ -47,3 +47,7 @@ export const DARK_THEME = {
   LAYOUT: LAYOUT,
 };
 export type Theme = typeof LIGHT_THEME;
+
+export function smallSheetBackground(theme: Theme) {
+  return theme.dark ? theme.colors.surface : theme.colors.background;
+}
