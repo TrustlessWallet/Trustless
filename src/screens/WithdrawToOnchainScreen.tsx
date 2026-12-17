@@ -409,10 +409,10 @@ const TransferForm = () => {
                         </View>
 
                         {reviewStatus === 'reviewed' && txMetrics ? (
-                            <ActionButton solid label="Confirm withdrawal" icon="arrow-down-circle"
+                            <ActionButton label="Confirm withdrawal" icon="arrow-down-circle"
                                 onPress={handleExecuteWithdrawal} busy={executing} />
                         ) : (
-                            <ActionButton solid label="Review withdrawal" icon="eye" onPress={handleReview}
+                            <ActionButton label="Review withdrawal" icon="eye" onPress={handleReview}
                                 disabled={!canReview || !isLightningInitialized}
                                 busy={reviewStatus === 'reviewing'} busyLabel="Getting withdrawal fees" />
                         )}
@@ -550,6 +550,7 @@ const getStyles = (theme: Theme) => StyleSheet.create({
         backgroundColor: theme.colors.primary,
     },
     feeOptionText: {
+        textAlign: 'center',
         color: theme.colors.primary,
         fontWeight: '600',
         fontSize: 12,

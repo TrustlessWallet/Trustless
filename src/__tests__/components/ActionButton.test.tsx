@@ -1,5 +1,5 @@
 import React from 'react';
-import { AccessibilityInfo, Platform, StyleSheet, TouchableOpacity } from 'react-native';
+import { Platform, StyleSheet, TouchableOpacity } from 'react-native';
 import { act, cleanup, fireEvent, render } from '@testing-library/react-native';
 import { ActionButton } from '../../components/ActionButton';
 import { FieldError } from '../../components/FieldError';
@@ -27,7 +27,7 @@ afterEach(() => {
   mockDark = false;
 });
 
-it.each([false, true])('uses a solid, readable fallback and a clear secondary action (dark %s)', (dark) => {
+it.each([false, true])('uses a solid, readable primary action and a clear secondary action (dark %s)', (dark) => {
   version('18.0');
   mockDark = dark;
   const screen = render(
@@ -61,54 +61,26 @@ it('preserves the hit target, label and wrapped height while busy', () => {
   expect(press).not.toHaveBeenCalled();
 });
 
-it('keeps solid buttons single-layered and respects opacity and Reduce Transparency', async () => {
+it.each([false, true])('uses opacity feedback without a glass layer on iOS 26 (dark %s)', dark => {
   version('26.0');
-  const read = jest.spyOn(AccessibilityInfo, 'isReduceTransparencyEnabled').mockResolvedValue(false);
-  let change!: (enabled: boolean) => void;
-  jest.spyOn(AccessibilityInfo, 'addEventListener').mockImplementation(((event: any, handler: any) => {
-    if (event === 'reduceTransparencyChanged') change = handler;
-    return { remove: jest.fn() };
-  }) as unknown as typeof AccessibilityInfo.addEventListener);
+  mockDark = dark;
   const screen = render(
     <>
       <ActionButton label="Pay" onPress={jest.fn()} />
-      <ActionButton solid label="Review" disabled onPress={jest.fn()} />
+      <ActionButton label="Review" disabled onPress={jest.fn()} />
       <ActionButton label="Cancel" secondary onPress={jest.fn()} />
     </>
   );
-  await act(async () => {});
-  for (const label of ['Pay', 'Cancel']) {
-    fireEvent(screen.getByLabelText(label), 'layout', {
-      nativeEvent: { layout: { width: 320, height: 56 } },
-    });
-  }
-  const review = screen.getByLabelText('Review');
-  expect(review).toBeDisabled();
-  act(() => review.props.onLayout({ nativeEvent: { layout: { width: 320, height: 56 } } }));
-  expect(read).toHaveBeenCalledTimes(1);
-  expect(
-    screen.getAllByTestId('glass', { includeHiddenElements: true }).map((node) => node.props.variant)
-  ).toEqual(['regular', 'clear']);
-  const layers = screen.getAllByTestId('glass', { includeHiddenElements: true });
-  for (const layer of layers) {
-    expect(layer.props.interactive).toBe(false);
-    expect(
-      screen
-        .getByLabelText(layer.props.variant === 'regular' ? 'Pay' : 'Cancel')
-        .findByProps({ accessibilityElementsHidden: true }).props.style
-    ).toMatchObject({ overflow: 'hidden', borderRadius: 16 });
-  }
   const buttons = screen.UNSAFE_getAllByType(TouchableOpacity);
   expect(buttons).toHaveLength(3);
   for (const button of buttons) {
+    act(() => button.props.onLayout({ nativeEvent: { layout: { width: 320, height: 56 } } }));
     expect(button.props.activeOpacity).toBe(0.78);
     expect(StyleSheet.flatten(button.props.style).transform).toBeUndefined();
-    expect(button.props.onPressIn).toBeUndefined();
-    expect(button.props.onPressOut).toBeUndefined();
   }
-  act(() => change(true));
   expect(screen.queryByTestId('glass', { includeHiddenElements: true })).toBeNull();
-  expect(screen.getByLabelText('Pay')).toBeEnabled();
+  expect(screen.getByLabelText('Review')).toBeDisabled();
+  expect(screen.getByLabelText('Cancel')).toHaveStyle({ backgroundColor: 'transparent' });
 });
 
 it.each([false, true])('uses a monochrome field alert without changing Bitcoin orange (dark %s)', (dark) => {

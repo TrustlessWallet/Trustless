@@ -435,18 +435,13 @@ const TransferForm = () => {
                             </View>
                         </View>
 
-                        {reviewStatus === 'idle' && (
-                            <ActionButton label="Review top-up" icon="eye" onPress={handleReview} disabled={!canReview || !isLightningInitialized} />
-                        )}
-
-                        {reviewStatus === 'reviewing' && (
-                            <View style={styles.confirmButton}>
-                                <ActivityIndicator color={theme.colors.bitcoin} />
-                            </View>
-                        )}
-
-                        {reviewStatus === 'reviewed' && txMetrics && (
-                            <ActionButton label="Confirm top-up" icon="arrow-up-circle" onPress={handleExecuteTopUp} busy={executing} />
+                        {reviewStatus === 'reviewed' && txMetrics ? (
+                            <ActionButton label="Confirm top-up" icon="arrow-up-circle"
+                                onPress={handleExecuteTopUp} busy={executing} />
+                        ) : (
+                            <ActionButton label="Review top-up" icon="eye" onPress={handleReview}
+                                disabled={!canReview || !isLightningInitialized}
+                                busy={reviewStatus === 'reviewing'} busyLabel="Getting top-up fees" />
                         )}
                     </View>
 
@@ -534,6 +529,8 @@ const getStyles = (theme: Theme) => StyleSheet.create({
     },
     feeOption: {
         flex: 1,
+        minHeight: 44,
+        justifyContent: 'center',
         paddingVertical: 8,
         paddingHorizontal: 2,
         borderRadius: 8,
@@ -547,6 +544,7 @@ const getStyles = (theme: Theme) => StyleSheet.create({
         borderColor: theme.colors.primary,
     },
     feeOptionText: {
+        textAlign: 'center',
         color: theme.colors.primary,
         fontWeight: '600',
         fontSize: 12,
@@ -555,6 +553,7 @@ const getStyles = (theme: Theme) => StyleSheet.create({
         color: theme.colors.inversePrimary,
     },
     feeOptionRate: {
+        textAlign: 'center',
         color: theme.colors.muted,
         fontSize: 11,
         marginTop: 2,
@@ -627,14 +626,6 @@ const getStyles = (theme: Theme) => StyleSheet.create({
     orangeSymbol: {
         color: theme.colors.bitcoin,
         fontWeight: 'bold',
-    },
-    confirmButton: {
-        backgroundColor: theme.colors.primary,
-        paddingVertical: 16,
-        borderRadius: 8,
-        alignItems: 'center',
-        justifyContent: 'center',
-        minHeight: 56,
     },
     staticErrorContainer: {
         minHeight: 24,

@@ -1025,6 +1025,8 @@ const getStyles = (theme: Theme, isDark: boolean) => StyleSheet.create({
     },
     feeOption: {
         flex: 1,
+        minHeight: 44,
+        justifyContent: 'center',
         paddingVertical: 8,
         paddingHorizontal: 2,
         borderRadius: 8,
@@ -1038,6 +1040,7 @@ const getStyles = (theme: Theme, isDark: boolean) => StyleSheet.create({
         borderColor: theme.colors.primary,
     },
     feeOptionText: {
+        textAlign: 'center',
         color: theme.colors.primary,
         fontWeight: '600',
         fontSize: 12,
@@ -1046,6 +1049,7 @@ const getStyles = (theme: Theme, isDark: boolean) => StyleSheet.create({
         color: theme.colors.inversePrimary,
     },
     feeOptionRate: {
+        textAlign: 'center',
         color: theme.colors.muted,
         fontSize: 11,
         marginTop: 2,
