@@ -1,6 +1,6 @@
-import { smallSheetBackground } from '../constants/theme';
 import { ActionButton } from '../components/ActionButton';
 import ShopSubmissionScreen from './ShopSubmissionScreen';
+import { SMALL_NATIVE_SHEET_CORNER_RADIUS } from '../constants/theme';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Platform, Pressable, ScrollView, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
@@ -783,9 +783,10 @@ export default function TerminalScreen({ visible = true, onExit }: { visible?: b
     presentation: 'formSheet' as const,
     animation: 'default' as const,
     sheetAllowedDetents: [0.55],
+    ...(Platform.OS === 'ios' && { sheetCornerRadius: SMALL_NATIVE_SHEET_CORNER_RADIUS }),
     // iOS form sheets omit the wrapper's bottom constraint for content-sized sheets.
     // This sheet has a fixed detent, so its list and footer need the full viewport.
-    contentStyle: { backgroundColor: smallSheetBackground(theme), ...(Platform.OS === 'ios' && { bottom: 0 }) },
+    contentStyle: { backgroundColor: theme.colors.background, ...(Platform.OS === 'ios' && { bottom: 0 }) },
     sheetExpandsWhenScrolledToEdge: false,
     sheetGrabberVisible: false,
     gestureEnabled: true,

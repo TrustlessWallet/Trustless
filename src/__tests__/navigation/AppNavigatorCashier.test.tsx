@@ -13,6 +13,7 @@ const mockRoutes: string[] = [];
 const mockContainers: { initialState?: unknown }[] = [];
 const mockNavigators: { initialRouteName?: string }[] = [];
 let mockDark = false;
+let mockScreenOptions: unknown;
 const mockSmallSheets = new Map<string, unknown>();
 jest.mock('../../screens/ManageLiquidityScreen', () => () => null);
 let mockAuthOptions: any;
@@ -75,7 +76,8 @@ jest.mock('@react-navigation/native', () => ({ ...jest.requireActual('@react-nav
 }));
 jest.mock('@react-navigation/native-stack', () => ({
   createNativeStackNavigator: () => ({
-    Navigator: ({ children, initialRouteName }: { children: React.ReactNode; initialRouteName?: string }) => {
+    Navigator: ({ children, initialRouteName, screenOptions }: { children: React.ReactNode; initialRouteName?: string; screenOptions: unknown }) => {
+      mockScreenOptions = screenOptions;
       const React = require('react');
       mockRoutes.length = 0;
       mockNavigators.push({ initialRouteName });
@@ -339,11 +341,13 @@ it.each([false, true])('uses the small sheet background for every content-sized 
   (useWalletMode as jest.Mock).mockReturnValue({ cashierState: 'off', cashierUnlockRevision: 0 });
   render(<AppNavigator />);
   await waitFor(() => expect(mockSmallSheets.size).toBe(4));
-  for (const options of mockSmallSheets.values()) {
-    expect(options).toMatchObject({
-      sheetAllowedDetents: 'fitToContents',
-      contentStyle: { backgroundColor: dark ? '#1C1C1E' : '#FFFFFF' },
-    });
-    expect(options).not.toHaveProperty('sheetCornerRadius');
+  expect(mockScreenOptions).toMatchObject({
+    contentStyle: { backgroundColor: dark ? '#000000' : '#FFFFFF' },
+    headerStyle: { backgroundColor: dark ? '#1C1C1E' : '#FFFFFF' },
+  });
+  for (const [name, options] of mockSmallSheets) {
+    expect(options).toMatchObject({ sheetAllowedDetents: 'fitToContents' });
+    expect(options).not.toHaveProperty('contentStyle');
+    if (name !== 'WalletSetupSuccess') expect(options).toHaveProperty('sheetCornerRadius', 36);
   }
 });

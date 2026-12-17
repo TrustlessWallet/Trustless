@@ -5,6 +5,7 @@ import { ActivityIndicator, FlatList, ScrollView, StyleSheet, TouchableOpacity, 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { Text } from '../components/StyledText';
+import SmallNativeSheetOutline from '../components/SmallNativeSheetOutline';
 import { useTheme } from '../contexts/ThemeContext';
 import { formatTerminalBasketAmount, TerminalBasketLine, TerminalUnit } from '../services/terminal';
 import { TerminalItem } from '../services/terminalItems';
@@ -39,8 +40,8 @@ export default function TerminalQuickItemsScreen({ error = '', errorId, catalog,
     return [...catalog, ...lines.filter(line => !ids.has(line.itemId)).map(line => ({ id: line.itemId, name: line.name, unit, unitPrice: line.unitPrice }))];
   }, [catalog, lines, unit]);
   const showCreate = rows.length === 0 && !onRetry && !catalogPending && !!onCreate;
-  return <View style={styles.root}>
-    <TerminalSheetHeader compact title="Items" closeLabel="Close item picker" onClose={onClose} />
+  return <View style={[styles.root, { backgroundColor: theme.colors.background }]}>
+    <TerminalSheetHeader title="Items" closeLabel="Close item picker" onClose={onClose} />
     {/* A native wrapper keeps react-native-screens from misplacing this list in an iOS formSheet. */}
     <View collapsable={false} style={styles.scrollContainer}>
       {showCreate ? <ScrollView contentContainerStyle={styles.emptySetup} contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} bounces={false}>
@@ -73,6 +74,7 @@ export default function TerminalQuickItemsScreen({ error = '', errorId, catalog,
       />}
     </View>
     {notice.pill}
+    <SmallNativeSheetOutline />
   </View>;
 }
 
