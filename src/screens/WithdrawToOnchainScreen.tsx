@@ -1,7 +1,7 @@
 import { ActionButton } from '../components/ActionButton';
 import type { PrepareSendPaymentResponse } from '@breeztech/breez-sdk-spark-react-native';
 import React, { useState, useEffect, useMemo } from 'react';
-import { View, StyleSheet, TouchableOpacity, ActivityIndicator, Alert, ScrollView, Keyboard } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Alert, ScrollView, Keyboard } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
@@ -323,6 +323,8 @@ const TransferForm = () => {
                                 {(['slow', 'normal', 'fast'] as const).map((key) => (
                                     <TouchableOpacity
                                         key={key}
+                                        accessibilityRole="button"
+                                        accessibilityState={{ selected: selectedFeeTier === key }}
                                         onPress={() => { if (selectedFeeTier !== key) { setSelectedFeeTier(key); resetReviewState(); } }}
                                         style={[styles.feeOption, selectedFeeTier === key && styles.feeOptionActive]}
                                         disabled={executing || reviewStatus === 'reviewing'}
@@ -406,18 +408,13 @@ const TransferForm = () => {
                             </View>
                         </View>
 
-                        {reviewStatus === 'idle' && (
-                            <ActionButton label="Review withdrawal" icon="eye" onPress={handleReview} disabled={!canReview || !isLightningInitialized} />
-                        )}
-
-                        {reviewStatus === 'reviewing' && (
-                            <View style={styles.confirmButton}>
-                                <ActivityIndicator color={theme.colors.bitcoin} />
-                            </View>
-                        )}
-
-                        {reviewStatus === 'reviewed' && txMetrics && (
-                            <ActionButton label="Confirm withdrawal" icon="arrow-down-circle" onPress={handleExecuteWithdrawal} busy={executing} />
+                        {reviewStatus === 'reviewed' && txMetrics ? (
+                            <ActionButton label="Confirm withdrawal" icon="arrow-down-circle"
+                                onPress={handleExecuteWithdrawal} busy={executing} />
+                        ) : (
+                            <ActionButton label="Review withdrawal" icon="eye" onPress={handleReview}
+                                disabled={!canReview || !isLightningInitialized}
+                                busy={reviewStatus === 'reviewing'} busyLabel="Getting withdrawal fees" />
                         )}
                     </View>
                 </ScrollView>
@@ -541,6 +538,7 @@ const getStyles = (theme: Theme) => StyleSheet.create({
     },
     feeOption: {
         minHeight: 44,
+        justifyContent: 'center',
         flex: 1,
         paddingVertical: 8,
         paddingHorizontal: 2,
@@ -552,6 +550,7 @@ const getStyles = (theme: Theme) => StyleSheet.create({
         backgroundColor: theme.colors.primary,
     },
     feeOptionText: {
+        textAlign: 'center',
         color: theme.colors.primary,
         fontWeight: '600',
         fontSize: 12,
@@ -560,20 +559,13 @@ const getStyles = (theme: Theme) => StyleSheet.create({
         color: theme.colors.inversePrimary,
     },
     feeOptionRate: {
+        textAlign: 'center',
         color: theme.colors.muted,
         fontSize: 11,
         marginTop: 2,
     },
     feeOptionRateActive: {
         color: theme.colors.inversePrimary,
-    },
-    confirmButton: {
-        backgroundColor: theme.colors.primary,
-        paddingVertical: 16,
-        borderRadius: 8,
-        alignItems: 'center',
-        justifyContent: 'center',
-        minHeight: 56,
     },
     staticErrorContainer: {
         minHeight: 24,
