@@ -107,6 +107,8 @@ it('discards a late withdrawal quote after changing destination', async () => {
     expect(wallet.prepareWithdrawToOnchain).not.toHaveBeenCalled();
     fireEvent.changeText(screen.getByPlaceholderText('0.00'), '5000');
     fireEvent.press(screen.getByText('Review withdrawal'));
+    expect(screen.getByLabelText('Review withdrawal')).toBeDisabled();
+    expect(screen.getByLabelText('Getting withdrawal fees')).toBeTruthy();
     expect(wallet.prepareWithdrawToOnchain).toHaveBeenCalledTimes(1);
     expect(wallet.prepareWithdrawToOnchain).toHaveBeenCalledWith('btc-address', 5000);
     fireEvent.press(screen.getByText('External'));
@@ -171,10 +173,14 @@ it('does not send an old quote after a custom rate is cleared', async () => {
 
 it('keeps the withdrawal tier and clears the review after submission', async () => {
     const screen = render(<WithdrawToOnchainScreen />);
+    for (const name of ['Slow', 'Normal', 'Fast']) {
+        expect(screen.getByRole('button', { name })).toHaveStyle({ justifyContent: 'center', alignItems: 'center' });
+    }
     fireEvent.press(screen.getByText('Fast'));
     fireEvent.changeText(screen.getByPlaceholderText('0.00'), '5000');
     fireEvent.press(screen.getByText('Review withdrawal'));
     expect(await screen.findByText('110 sats')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Fast/, selected: true })).toHaveStyle({ justifyContent: 'center' });
     expect(screen.getByText('5,110 sats')).toBeTruthy();
     fireEvent.press(screen.getByText('Confirm withdrawal'));
     await waitFor(() => expect(wallet.withdrawToOnchain).toHaveBeenCalledWith(quote, 'fast'));

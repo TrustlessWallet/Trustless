@@ -16,6 +16,7 @@ type Props = {
   label: string;
   onPress: () => void;
   secondary?: boolean;
+  solid?: boolean;
   disabled?: boolean;
   busy?: boolean;
   busyLabel?: string;
@@ -69,6 +70,7 @@ export function ActionButton({
   label,
   onPress,
   secondary = false,
+  solid = false,
   disabled = false,
   busy = false,
   busyLabel,
@@ -95,7 +97,7 @@ export function ActionButton({
   // Keep the text, hit target and footprint independent of SwiftUI. The
   // opaque primary base keeps the foreground legible over busy backgrounds.
   let surface = null;
-  if (glass && size.width > 0 && size.height > 0) {
+  if (!solid && glass && size.width > 0 && size.height > 0) {
     const { GlassView } = require('./GlassView') as typeof import('./GlassView');
     surface = (
       <View pointerEvents="none" style={styles.surface} accessibilityElementsHidden>

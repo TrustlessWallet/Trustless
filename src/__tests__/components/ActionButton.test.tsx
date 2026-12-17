@@ -61,7 +61,7 @@ it('preserves the hit target, label and wrapped height while busy', () => {
   expect(press).not.toHaveBeenCalled();
 });
 
-it('fades both buttons without scaling and respects Reduce Transparency', async () => {
+it('keeps solid buttons single-layered and respects opacity and Reduce Transparency', async () => {
   version('26.0');
   const read = jest.spyOn(AccessibilityInfo, 'isReduceTransparencyEnabled').mockResolvedValue(false);
   let change!: (enabled: boolean) => void;
@@ -72,6 +72,7 @@ it('fades both buttons without scaling and respects Reduce Transparency', async 
   const screen = render(
     <>
       <ActionButton label="Pay" onPress={jest.fn()} />
+      <ActionButton solid label="Review" disabled onPress={jest.fn()} />
       <ActionButton label="Cancel" secondary onPress={jest.fn()} />
     </>
   );
@@ -81,6 +82,9 @@ it('fades both buttons without scaling and respects Reduce Transparency', async 
       nativeEvent: { layout: { width: 320, height: 56 } },
     });
   }
+  const review = screen.getByLabelText('Review');
+  expect(review).toBeDisabled();
+  act(() => review.props.onLayout({ nativeEvent: { layout: { width: 320, height: 56 } } }));
   expect(read).toHaveBeenCalledTimes(1);
   expect(
     screen.getAllByTestId('glass', { includeHiddenElements: true }).map((node) => node.props.variant)
@@ -95,7 +99,7 @@ it('fades both buttons without scaling and respects Reduce Transparency', async 
     ).toMatchObject({ overflow: 'hidden', borderRadius: 16 });
   }
   const buttons = screen.UNSAFE_getAllByType(TouchableOpacity);
-  expect(buttons).toHaveLength(2);
+  expect(buttons).toHaveLength(3);
   for (const button of buttons) {
     expect(button.props.activeOpacity).toBe(0.78);
     expect(StyleSheet.flatten(button.props.style).transform).toBeUndefined();
