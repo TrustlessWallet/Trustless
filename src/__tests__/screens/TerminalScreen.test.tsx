@@ -441,10 +441,10 @@ it.each([false, true])('opens Quick items as a scrollable half-height sheet with
   const picker = nativeScreen(view.getByLabelText('Close item picker'));
   expect(picker.props.stackPresentation).toBe('formSheet');
   expect(picker.props.sheetAllowedDetents).toEqual([0.55]);
-  expect(picker.props.sheetCornerRadius).toBe(-1); // Native automatic dimension
+  expect(picker.props.sheetCornerRadius).toBe(36);
   const wrapper = picker.findByType('RNSScreenContentWrapper');
   expect(wrapper).toHaveStyle({ top: 0, bottom: 0 });
-  expect(picker).toHaveStyle({ backgroundColor: dark ? '#1C1C1E' : '#fff' });
+  expect(picker).toHaveStyle({ backgroundColor: dark ? '#000000' : '#fff' });
   expect(picker.props.sheetGrabberVisible).toBe(false);
   expect(view.getByLabelText('Add Tea').findByType(Feather).props).toMatchObject({ name: 'plus', size: 20 });
   fireEvent.press(view.getByLabelText('Add Tea'));

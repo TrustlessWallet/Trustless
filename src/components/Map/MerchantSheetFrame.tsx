@@ -1,6 +1,5 @@
 import React, { useEffect, useRef } from 'react';
 import BottomSheet from '@gorhom/bottom-sheet';
-import { smallSheetBackground } from '../../constants/theme';
 import { useTheme } from '../../contexts/ThemeContext';
 
 export interface MerchantSheetProps {
@@ -21,7 +20,7 @@ export default function MerchantSheetFrame({ index, onIndexChange, closing, onDi
   return <BottomSheet ref={sheet} index={index} snapPoints={snapPoints} enableDynamicSizing={false}
     enablePanDownToClose={false} onChange={position => { if (position >= 0) onIndexChange(position); }}
     onClose={onDismiss} handleIndicatorStyle={{ backgroundColor: theme.colors.border, width: 40 }}
-    backgroundStyle={{ backgroundColor: smallSheetBackground(theme), borderRadius: 36 }}>
+    backgroundStyle={{ backgroundColor: theme.colors.background, borderRadius: 36 }}>
     {children}
   </BottomSheet>;
 }

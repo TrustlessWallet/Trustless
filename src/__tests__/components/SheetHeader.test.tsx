@@ -1,6 +1,8 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { fireEvent, render } from '@testing-library/react-native';
+import { Path } from 'react-native-svg';
+import SmallNativeSheetOutline from '../../components/SmallNativeSheetOutline';
 import SheetHeader from '../../components/SheetHeader';
 import GlassIconButton from '../../components/GlassIconButton';
 import { GlassView } from '../../components/GlassView';
@@ -30,16 +32,6 @@ it.each([false, true])('keeps centered sheet geometry and themed surface in dark
   expect(view.getByTestId('custom-trailing')).toBeTruthy();
 });
 
-it.each([false, true])('separates the compact header from its matching body in dark=%s', dark => {
-  mockDark = dark;
-  const view = render(<SheetHeader compact title="Items" />);
-  expect(StyleSheet.flatten(view.UNSAFE_getAllByType(View)[0].props.style)).toMatchObject({
-    height: SHEET_HEADER_HEIGHT,
-    borderBottomWidth: 1,
-    borderBottomColor: dark ? 'rgba(255,255,255,0.18)' : '#888',
-  });
-});
-
 it('disables touch and glass together while preserving the 44 point touch target', () => {
   const press = jest.fn();
   const view = render(<GlassIconButton accessibilityLabel="Export" onPress={press} visualSize={40} disabled busy><View /></GlassIconButton>);
@@ -49,4 +41,15 @@ it('disables touch and glass together while preserving the 44 point touch target
   expect(button.props.accessibilityState).toEqual({ disabled: true, busy: true });
   expect(StyleSheet.flatten(button.props.style)).toMatchObject({ width: 44, height: 44 });
   expect(view.UNSAFE_getByType(GlassView).props).toMatchObject({ width: 40, height: 40, interactive: false });
+});
+
+it.each([false, true])('draws only a stroke matching the header in dark=%s', dark => {
+  mockDark = dark;
+  const view = render(<SmallNativeSheetOutline />);
+  const outline = view.UNSAFE_getByType(View);
+  expect(outline.props.pointerEvents).toBe('none');
+  fireEvent(outline, 'layout', { nativeEvent: { layout: { width: 390, height: 240 } } });
+  expect(view.UNSAFE_getByType(Path).props).toMatchObject({
+    fill: 'none', stroke: dark ? '#222' : '#fff', strokeWidth: 1,
+  });
 });

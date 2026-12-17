@@ -1,6 +1,6 @@
-import { smallSheetBackground } from '../constants/theme';
 import { IS_TESTNET } from '../constants/network';
 import ShopSubmissionScreen from '../screens/ShopSubmissionScreen';
+import { SMALL_NATIVE_SHEET_CORNER_RADIUS } from '../constants/theme';
 import React, { useState, useEffect, useRef } from 'react';
 import { NavigationContainer, useNavigationContainerRef, DefaultTheme } from '@react-navigation/native';
 import { createNativeStackNavigator, NativeStackNavigationOptions, NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -371,7 +371,6 @@ const AppNavigator = ({ onBootReady }: { onBootReady?: () => void }) => {
           : route.name;
 
       return <SheetHeader
-        compact={options.sheetAllowedDetents === 'fitToContents'}
         title={typeof title === 'string' ? title : ''}
         trailing={options.headerRight?.({})}
       />;
@@ -383,11 +382,6 @@ const AppNavigator = ({ onBootReady }: { onBootReady?: () => void }) => {
         <Feather name="x" size={20} color={theme.colors.primary} />
     </GlassIconButton>
   );
-
-  const smallSheetOptions: NativeStackNavigationOptions = {
-    sheetAllowedDetents: 'fitToContents',
-    contentStyle: { backgroundColor: smallSheetBackground(theme) },
-  };
 
   const android_sheet_options: Partial<NativeStackNavigationOptions> = is_android ? {
     presentation: 'formSheet',
@@ -459,7 +453,7 @@ const AppNavigator = ({ onBootReady }: { onBootReady?: () => void }) => {
           ...android_sheet_options,
         }}>
           <Stack.Screen name="WalletSetupSuccess" component={WalletSetupSuccessScreen}
-            options={{ headerShown: false, gestureEnabled: false, sheetGrabberVisible: false, ...smallSheetOptions }} />
+            options={{ headerShown: false, gestureEnabled: false, sheetGrabberVisible: false, sheetAllowedDetents: 'fitToContents' }} />
           <Stack.Screen name="BackupIntro" component={BackupIntroScreen} options={{ title: 'Create wallet' }} />
           <Stack.Screen name="ShowMnemonic" component={ShowMnemonicScreen} options={{ title: 'Recovery phrase' }} />
           <Stack.Screen name="ShowMnemonicQR" component={ShowMnemonicQRScreen} options={{ title: 'Recovery QR' }} />
@@ -469,7 +463,8 @@ const AppNavigator = ({ onBootReady }: { onBootReady?: () => void }) => {
           <Stack.Screen name="Send" component={SendScreen} options={{ title: 'Send bitcoin' }} />
           <Stack.Screen name="ManageLiquidity" component={ManageLiquidityScreen} options={{
             title: 'Manage liquidity',
-            ...smallSheetOptions,
+            sheetAllowedDetents: 'fitToContents',
+            ...(Platform.OS === 'ios' && { sheetCornerRadius: SMALL_NATIVE_SHEET_CORNER_RADIUS }),
           }} />
           <Stack.Screen name="LightningTopUp" component={LightningTopUpScreen} options={{ title: 'Lightning top up' }} />
           <Stack.Screen name="UnilateralExit" component={UnilateralExitScreen} options={{ title: 'Unilateral exit' }} />
@@ -482,11 +477,13 @@ const AppNavigator = ({ onBootReady }: { onBootReady?: () => void }) => {
           <Stack.Screen name="WalletOptions" component={WalletOptionsScreen} options={{ title: 'Wallet options' }} />
           <Stack.Screen name="AddWalletOptions" component={AddWalletOptionsScreen} options={{
             title: 'Add wallet',
-            ...smallSheetOptions,
+            sheetAllowedDetents: 'fitToContents',
+            ...(Platform.OS === 'ios' && { sheetCornerRadius: SMALL_NATIVE_SHEET_CORNER_RADIUS }),
           }} />
           <Stack.Screen name="BackupDisclaimer" component={BackupDisclaimerScreen} options={{
             title: 'Back up wallet',
-            ...smallSheetOptions,
+            sheetAllowedDetents: 'fitToContents',
+            ...(Platform.OS === 'ios' && { sheetCornerRadius: SMALL_NATIVE_SHEET_CORNER_RADIUS }),
           }} />
           <Stack.Screen name="AddressBook" component={AddressBookScreen} options={{ title: 'Saved addresses' }} />
           <Stack.Screen name="AddSavedAddress" component={AddSavedAddressScreen} options={{ title: 'Add new address' }} />
