@@ -1,7 +1,10 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { fireEvent, render } from '@testing-library/react-native';
-import { Path } from 'react-native-svg';
+jest.mock('expo', () => ({
+  requireOptionalNativeModule: () => ({}),
+  requireNativeView: () => require('react-native').View,
+}));
 import SmallNativeSheetOutline from '../../components/SmallNativeSheetOutline';
 import SheetHeader from '../../components/SheetHeader';
 import GlassIconButton from '../../components/GlassIconButton';
@@ -48,8 +51,8 @@ it.each([false, true])('draws only a stroke matching the header in dark=%s', dar
   const view = render(<SmallNativeSheetOutline />);
   const outline = view.UNSAFE_getByType(View);
   expect(outline.props.pointerEvents).toBe('none');
-  fireEvent(outline, 'layout', { nativeEvent: { layout: { width: 390, height: 240 } } });
-  expect(view.UNSAFE_getByType(Path).props).toMatchObject({
-    fill: 'none', stroke: dark ? '#222' : '#fff', strokeWidth: 1,
-  });
+  expect(outline.props.strokeColor).toBe(dark ? '#222' : '#fff');
+  const style = StyleSheet.flatten(outline.props.style);
+  expect(style.borderRadius).toBeUndefined();
+  expect(style.backgroundColor).toBeUndefined();
 });

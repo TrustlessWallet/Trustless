@@ -1,6 +1,5 @@
 import { IS_TESTNET } from '../constants/network';
 import ShopSubmissionScreen from '../screens/ShopSubmissionScreen';
-import { SMALL_NATIVE_SHEET_CORNER_RADIUS } from '../constants/theme';
 import React, { useState, useEffect, useRef } from 'react';
 import { NavigationContainer, useNavigationContainerRef, DefaultTheme } from '@react-navigation/native';
 import { createNativeStackNavigator, NativeStackNavigationOptions, NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -464,7 +463,6 @@ const AppNavigator = ({ onBootReady }: { onBootReady?: () => void }) => {
           <Stack.Screen name="ManageLiquidity" component={ManageLiquidityScreen} options={{
             title: 'Manage liquidity',
             sheetAllowedDetents: 'fitToContents',
-            ...(Platform.OS === 'ios' && { sheetCornerRadius: SMALL_NATIVE_SHEET_CORNER_RADIUS }),
           }} />
           <Stack.Screen name="LightningTopUp" component={LightningTopUpScreen} options={{ title: 'Lightning top up' }} />
           <Stack.Screen name="UnilateralExit" component={UnilateralExitScreen} options={{ title: 'Unilateral exit' }} />
@@ -478,12 +476,10 @@ const AppNavigator = ({ onBootReady }: { onBootReady?: () => void }) => {
           <Stack.Screen name="AddWalletOptions" component={AddWalletOptionsScreen} options={{
             title: 'Add wallet',
             sheetAllowedDetents: 'fitToContents',
-            ...(Platform.OS === 'ios' && { sheetCornerRadius: SMALL_NATIVE_SHEET_CORNER_RADIUS }),
           }} />
           <Stack.Screen name="BackupDisclaimer" component={BackupDisclaimerScreen} options={{
             title: 'Back up wallet',
             sheetAllowedDetents: 'fitToContents',
-            ...(Platform.OS === 'ios' && { sheetCornerRadius: SMALL_NATIVE_SHEET_CORNER_RADIUS }),
           }} />
           <Stack.Screen name="AddressBook" component={AddressBookScreen} options={{ title: 'Saved addresses' }} />
           <Stack.Screen name="AddSavedAddress" component={AddSavedAddressScreen} options={{ title: 'Add new address' }} />
