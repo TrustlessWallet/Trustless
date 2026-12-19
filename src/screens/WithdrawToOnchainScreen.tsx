@@ -74,6 +74,7 @@ const TransferForm = () => {
     const [txMetrics, setTxMetrics] = useState<{
         fees: Record<FeeTier, ReturnType<typeof readFees>>;
         prepareResponse: PrepareSendPaymentResponse;
+        expiresAt: bigint;
     } | null>(null);
     const selectedFees = txMetrics?.fees[selectedFeeTier];
 
@@ -148,7 +149,10 @@ const TransferForm = () => {
             if (!selected || !Number.isSafeInteger(amountSats + selected.total)) {
                 throw new Error('Invalid withdrawal quote');
             }
-            setTxMetrics({ fees, prepareResponse });
+            if (!quote || typeof quote.expiresAt !== 'bigint' || quote.expiresAt * 1000n <= BigInt(Date.now())) {
+                throw new Error('Withdrawal quote expired');
+            }
+            setTxMetrics({ fees, prepareResponse, expiresAt: quote.expiresAt * 1000n });
             setReviewStatus('reviewed');
         } catch (err) {
             if (!mounted.current || request !== revision.current) return;
@@ -164,23 +168,38 @@ const TransferForm = () => {
 
     const handleExecuteWithdrawal = async () => {
         if (!txMetrics || !selectedFees || !activeWallet || !activeDestination || submitting.current) return;
+        const expired = () => {
+            resetReviewState();
+            setCalculationError('Fee quote expired. Review the withdrawal again.');
+        };
+        if (txMetrics.expiresAt <= BigInt(Date.now())) return expired();
         const request = revision.current;
         submitting.current = true;
         setExecuting(true);
         try {
             const authenticated = await authenticate_transaction_action('Authorize Lightning to On-Chain swap');
             if (!authenticated || !mounted.current || request !== revision.current) return;
-            await withdrawToOnchain(txMetrics.prepareResponse, selectedFeeTier);
+            if (txMetrics.expiresAt <= BigInt(Date.now())) return expired();
+            const status = await withdrawToOnchain(txMetrics.prepareResponse, selectedFeeTier);
+            if (!mounted.current || request !== revision.current) return;
+            if (status === 'expired') return expired();
             resetReviewState();
+            if (status === 'failed') {
+                setCalculationError('Withdrawal failed. Review the details before trying again.');
+                return;
+            }
             setAmountStr('');
             triggerRefresh();
             Alert.alert(
-                "Withdrawal initiated",
-                "Your swap is in progress. Funds will appear in the on-chain balance shortly.",
-                [{ text: "OK", onPress: () => navigation.goBack() }]
+                status === 'completed' ? 'Withdrawal sent' : 'Withdrawal pending',
+                status === 'completed' ? 'Your on-chain balance will update after confirmation.'
+                    : 'Check Lightning history for updates. Do not send again.',
+                [{ text: 'OK', onPress: () => navigation.goBack() }]
             );
-        } catch (err: any) {
-            Alert.alert("Withdrawal failed", err.message || "Failed to execute swap.");
+        } catch {
+            if (!mounted.current || request !== revision.current) return;
+            resetReviewState();
+            Alert.alert('Withdrawal status unknown', 'Check Lightning history before trying again.');
         } finally {
             submitting.current = false;
             setExecuting(false);
