@@ -1,3 +1,4 @@
+import { expo as appConfig } from '../../app.json';
 import { ActionButton } from '../components/ActionButton';
 import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
@@ -877,7 +878,7 @@ const SettingsScreen = () => {
 
         <View style={styles.version_container}>
           <Text style={styles.version_text}>
-            Version 4.0.1
+            Version {appConfig.version}
           </Text>
           <Text style={styles.commit_text}>
             Commit: {build_info?.commitHash || 'Unknown'}

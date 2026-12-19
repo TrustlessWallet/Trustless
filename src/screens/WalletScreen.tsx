@@ -1,3 +1,4 @@
+import { parseBolt11Amount } from '../services/paymentEntry';
 import { ActionButton } from '../components/ActionButton';
 import { useBalanceOpacity } from '../hooks/useWalletPresentation';
 import TransactionRow from '../components/TransactionRow';
@@ -35,23 +36,6 @@ const NFC_HOLD_DURATION = 400;
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'MainTabs'>;
 
-
-const extractSatsFromBolt11 = (invoice: string): number => {
-    const match = invoice.toLowerCase().match(/^ln(bc|tb|bcrt)(\d+)([munp]?)/);
-    if (!match) return 0;
-
-    const val = parseInt(match[2], 10);
-    if (isNaN(val)) return 0;
-
-    const mult = match[3];
-    switch (mult) {
-        case 'm': return val * 100000;
-        case 'u': return val * 100;
-        case 'n': return val * 0.1;
-        case 'p': return val * 0.0001;
-        default: return val * 100000000;
-    }
-};
 
 const safeHaptic = (style: any) => {
     try {
@@ -269,15 +253,19 @@ const WalletScreen = () => {
         extrapolate: 'clamp',
     });
 
+    const nfcRevision = useRef(0);
+    useEffect(() => () => { nfcRevision.current++; }, [activeWallet?.id, isFocused, isLightningMode, isWalletSwitching]);
+
     const handleNfcPay = useCallback(async () => {
-    appNotice.dismiss();
-        if (isScanningNfc) return;
+        appNotice.dismiss();
+        if (isScanningNfc || !activeWallet || isWalletSwitching || !focusedRef.current) return;
+        const request = ++nfcRevision.current;
 
         safeHaptic(Haptics.ImpactFeedbackStyle.Medium);
 
         // Prompt Face ID / Passcode before opening the NFC scanner
         const authenticated = await authenticate_transaction_action('Authorize Tap to Pay');
-        if (!authenticated) {
+        if (!authenticated || request !== nfcRevision.current) {
             return;
         }
 
@@ -285,42 +273,30 @@ const WalletScreen = () => {
         try {
             const payload = await scanLightningInvoice();
 
+            if (request !== nfcRevision.current) return;
             if (!payload) {
                 appNotice.show("This NFC tag doesn’t contain payment details.");
                 return;
             }
 
             const savedLimit = await AsyncStorage.getItem('@tapToPayLimit');
-            const limitSats = savedLimit !== null ? parseInt(savedLimit, 10) : 100000;
-
-            let invoiceSats = 0;
-            let shouldAutoConfirm = false;
-
-            try {
-                const lnurlData = await resolveLnurlOrAddress(payload);
-
-                if (lnurlData && lnurlData.tag === 'payRequest') {
-                    const minSats = Number(lnurlData.minSendable) / 1000;
-                    const maxSats = Number(lnurlData.maxSendable) / 1000;
-
-                    if (minSats === maxSats && minSats > 0) {
-                        invoiceSats = minSats;
-                        shouldAutoConfirm = invoiceSats > 0 && invoiceSats <= limitSats;
+            const limitSats = savedLimit === null ? 100000 : Number(savedLimit);
+            let sats = parseBolt11Amount(payload);
+            if (sats === null) {
+                try {
+                    const data = await resolveLnurlOrAddress(payload);
+                    if (data?.tag === 'payRequest' && data.minSendable === data.maxSendable) {
+                        sats = Number(data.minSendable) / 1000;
                     }
-                } else {
-                    invoiceSats = extractSatsFromBolt11(payload);
-                    shouldAutoConfirm = invoiceSats > 0 && invoiceSats <= limitSats;
+                } catch {
+                    // Send can retry lookup, but a failed scan never authorizes payment.
                 }
-            } catch (e) {
-                invoiceSats = extractSatsFromBolt11(payload);
-                shouldAutoConfirm = invoiceSats > 0 && invoiceSats <= limitSats;
             }
-
-            navigation.navigate('Send', {
-                mode: 'lightning',
-                prefill: payload,
-                autoConfirm: shouldAutoConfirm
-            } as any);
+            if (request !== nfcRevision.current) return;
+            const autoConfirm = sats !== null && Number.isSafeInteger(sats * 1000) && sats > 0 &&
+                Number.isSafeInteger(limitSats) && sats <= limitSats
+                ? { walletId: activeWallet.id, sats } : undefined;
+            navigation.navigate('Send', { mode: 'lightning', prefill: payload, autoConfirm });
 
             // Reset immediately rather than waiting on the isScanningNfc effect,
             // which can lose the race against the native thread handling the
@@ -338,7 +314,7 @@ const WalletScreen = () => {
             setIsScanningNfc(false);
             finish_nfc_scanning();
         }
-    }, [isScanningNfc, navigation, resetNfcVisuals, appNotice.show, appNotice.dismiss]);
+    }, [activeWallet, isWalletSwitching, isScanningNfc, navigation, resetNfcVisuals, appNotice.show, appNotice.dismiss]);
 
     const handleSendPressIn = useCallback(() => {
         if (isLightningMode) {

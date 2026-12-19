@@ -98,7 +98,7 @@ describe('WalletScreen - NFC Tap-to-Pay Thresholds', () => {
             expect(mockNavigate).toHaveBeenCalledWith('Send', {
                 mode: 'lightning',
                 prefill: 'lnbc50u1...',
-                autoConfirm: true
+                autoConfirm: { walletId: 'wallet1', sats: 5000 }
             });
         });
     });
@@ -117,7 +117,7 @@ describe('WalletScreen - NFC Tap-to-Pay Thresholds', () => {
             expect(mockNavigate).toHaveBeenCalledWith('Send', {
                 mode: 'lightning',
                 prefill: 'lnbc150u1...',
-                autoConfirm: false
+                autoConfirm: undefined
             });
         });
     });
@@ -136,7 +136,7 @@ describe('WalletScreen - NFC Tap-to-Pay Thresholds', () => {
             expect(mockNavigate).toHaveBeenCalledWith('Send', {
                 mode: 'lightning',
                 prefill: 'lnbc1...',
-                autoConfirm: false
+                autoConfirm: undefined
             });
         });
     });
@@ -161,7 +161,7 @@ describe('WalletScreen - NFC Tap-to-Pay Thresholds', () => {
             expect(mockNavigate).toHaveBeenCalledWith('Send', {
                 mode: 'lightning',
                 prefill: payload,
-                autoConfirm: false // Cannot auto-pay a range
+                autoConfirm: undefined // Cannot auto-pay a range
             });
         });
     });
@@ -186,7 +186,7 @@ describe('WalletScreen - NFC Tap-to-Pay Thresholds', () => {
             expect(mockNavigate).toHaveBeenCalledWith('Send', {
                 mode: 'lightning',
                 prefill: payload,
-                autoConfirm: true
+                autoConfirm: { walletId: 'wallet1', sats: 5000 }
             });
         });
     });

@@ -146,6 +146,7 @@ describe('SettingsScreen - Biometrics toggle sync', () => {
 
     it('hides unilateral exit for a signing wallet with Lightning ready', async () => {
         const view = render(<WalletModeProvider><SettingsScreen /></WalletModeProvider>);
+        expect(await view.findByText(`Version ${require('../../../app.json').expo.version}`)).toBeTruthy();
         await waitFor(() => expect(view.getByTestId('toggle-show-terminal')).toBeTruthy());
         expect(view.getByText('Lightning status')).toBeTruthy();
         expect(view.queryByText(/unilateral exit/i)).toBeNull();

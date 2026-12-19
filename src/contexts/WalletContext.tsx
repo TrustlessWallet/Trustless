@@ -279,11 +279,11 @@ interface WalletContextType {
     prepareTerminalRefund: (invoice: string, amountSats: number) => Promise<TerminalRefundQuote>;
     sendTerminalRefund: (quoteId: string, attemptId: string) => Promise<TerminalRefundResult>;
     verifyTerminalRefund: (invoice: string, createdAt: number, knownPaymentId?: string) => Promise<TerminalRefundResult>;
-    payLightningInvoice: (invoiceStr: string, amountSats?: number) => Promise<LightningTransaction>;
+    payLightningInvoice: (invoiceStr: string, amountSats?: number, expectedSats?: number) => Promise<LightningTransaction>;
     estimateLightningFee: (invoiceStr: string, amountSats?: number) => Promise<number | null>;
     getLightningTopUpAddress: () => Promise<string>;
     prepareWithdrawToOnchain: (address: string, amountSats: number) => Promise<breezSdk.PrepareSendPaymentResponse>;
-    withdrawToOnchain: (prepareResponse: any, feeTier: 'fast' | 'normal' | 'slow') => Promise<void>;
+    withdrawToOnchain: (prepareResponse: breezSdk.PrepareSendPaymentResponse, feeTier: 'fast' | 'normal' | 'slow') => Promise<'completed' | 'pending' | 'failed' | 'expired'>;
 
     lightningAddress: string;
     checkLightningAddressAvailable: (username: string) => Promise<boolean>;
@@ -514,7 +514,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         // An invoice belongs to the synchronized Spark wallet state. Creating it
         // while an imported wallet is still restoring can leave its receive claim
         // behind the initial sync.
-        if (!recoveryModeRef.current && isLightningInitialized && lightningLastSyncedAt && !lightningSyncing && !defaultLightningInvoice) {
+        if (!recoveryModeRef.current && isLightningInitialized && lightningLastSyncedAt && !lightningSyncing && !lightningAddress && !defaultLightningInvoice) {
             getLightningInvoice(0)
                 .then(invoice => {
                     if (isMounted && version === lightningInitVersionRef.current) setDefaultLightningInvoice(invoice);
@@ -525,7 +525,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
                 .catch(() => {});
         }
         return () => { isMounted = false; };
-    }, [isLightningInitialized, lightningLastSyncedAt, lightningSyncing, defaultLightningInvoice, activeWallet?.id]);
+    }, [isLightningInitialized, lightningLastSyncedAt, lightningSyncing, lightningAddress, defaultLightningInvoice, activeWallet?.id]);
 
     const refreshLightningState = (forceSync = false): Promise<void> => {
         if (recoveryModeRef.current) forceSync = false;
@@ -1058,7 +1058,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         }
     };
 
-    const payLightningInvoice = async (invoiceStr: string, amountSats?: number): Promise<LightningTransaction> => {
+    const payLightningInvoice = async (invoiceStr: string, amountSats?: number, expectedSats?: number): Promise<LightningTransaction> => {
         const { sdk, assertCurrent } = requireLightningSession();
         if (paymentInFlightRef.current) throw new Error('A payment is already in progress.');
         paymentInFlightRef.current = true;
@@ -1069,6 +1069,17 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
             const cleanStr = invoiceStr.replace(/^lightning:/i, '').trim();
             const parsed = await withDeadline(traceLightningStep(lightningTraceContext(), 'sdk.parse', () => sdk.parse(cleanStr)), 'Reading Lightning payment');
             assertCurrent();
+            // A callback must return an invoice for the approved amount, never
+            // another address, an amountless invoice or a different amount.
+            if (expectedSats !== undefined) {
+                if (!Number.isSafeInteger(expectedSats) || expectedSats <= 0 ||
+                    parsed.tag !== breezSdk.InputType_Tags.Bolt11Invoice ||
+                    (amountSats === undefined
+                        ? parsed.inner[0].amountMsat !== BigInt(expectedSats) * 1000n
+                        : parsed.inner[0].amountMsat != null || amountSats !== expectedSats)) {
+                    throw new Error('The invoice amount changed. Check the request before paying.');
+                }
+            }
             let payment: breezSdk.Payment;
             if (parsed.tag === breezSdk.InputType_Tags.Bolt11Invoice) {
                 const quote = await withDeadline(traceLightningStep(lightningTraceContext(), 'sdk.prepareSendPayment', () => sdk.prepareSendPayment({
@@ -1077,6 +1088,9 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
                     tokenIdentifier: undefined, conversionOptions: undefined, feePolicy: undefined,
                 })), 'Preparing Lightning payment');
                 assertCurrent();
+                if (expectedSats !== undefined && (quote.amount !== BigInt(expectedSats) || quote.tokenIdentifier != null)) {
+                    throw new Error('The prepared payment does not match the requested amount.');
+                }
                 // Let the SDK validate the live spendable balance and route. The
                 // displayed balance is a cache and cannot authorize/reject a send.
                 const response = await traceLightningStep(lightningTraceContext(), 'sdk.sendPayment', () => sdk.sendPayment({ prepareResponse: quote, options: undefined, idempotencyKey: uuidv4() }), value => ({ status: value.payment.status, paymentType: value.payment.paymentType }));
@@ -1172,15 +1186,20 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         const { sdk, assertCurrent } = requireLightningSession();
         const prepareRequest = {
             paymentRequest: breezSdk.PaymentRequest.Input.new({ input: address }), amount: BigInt(amountSats),
-            tokenIdentifier: undefined, conversionOptions: undefined, feePolicy: undefined,
+            tokenIdentifier: undefined, conversionOptions: undefined, feePolicy: breezSdk.FeePolicy.FeesExcluded,
         };
         const res = await withDeadline(traceLightningStep(lightningTraceContext(), 'sdk.prepareSendPayment', () => sdk.prepareSendPayment(prepareRequest)), 'Preparing withdrawal');
         assertCurrent();
+        if (res.amount !== BigInt(amountSats) || res.tokenIdentifier != null ||
+            res.feePolicy !== breezSdk.FeePolicy.FeesExcluded || res.paymentMethod.tag !== 'BitcoinAddress' ||
+            !res.paymentMethod.inner.feeQuote || res.paymentMethod.inner.feeQuote.isEstimate) {
+            throw new Error('No matching Bitcoin withdrawal quote.');
+        }
         preparedWithdrawalsRef.current.set(res, sdk);
         return res;
     };
 
-    const withdrawToOnchain = async (prepareResponse: any, feeTier: 'fast' | 'normal' | 'slow') => {
+    const withdrawToOnchain: WalletContextType['withdrawToOnchain'] = async (prepareResponse, feeTier) => {
         const { sdk, assertCurrent } = requireLightningSession();
         if (preparedWithdrawalsRef.current.get(prepareResponse) !== sdk) throw new Error('Please prepare this withdrawal again for the active wallet.');
         if (paymentInFlightRef.current) throw new Error('A payment is already in progress.');
@@ -1207,7 +1226,12 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
                 confirmationSpeed: speed
             });
 
-            await traceLightningStep(lightningTraceContext(), 'sdk.sendPayment', () => sdk.sendPayment({
+            const method = prepareResponse.paymentMethod;
+            if (method.tag !== 'BitcoinAddress' || !method.inner.feeQuote ||
+                method.inner.feeQuote.expiresAt * 1000n <= BigInt(Date.now())) return 'expired';
+            // Never reuse a quote after dispatch, including on an uncertain response.
+            preparedWithdrawalsRef.current.delete(prepareResponse);
+            const { payment } = await traceLightningStep(lightningTraceContext(), 'sdk.sendPayment', () => sdk.sendPayment({
                 prepareResponse: prepareResponse,
                 options: options,
                 idempotencyKey: uuidv4(),
@@ -1216,8 +1240,10 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
             void refreshLightningState().catch(error => {
                 console.warn('Withdrawal sent, but Lightning display refresh failed:', error);
             });
-        } catch (error: any) {
-            throw new Error(`Withdrawal failed: ${error.message}`);
+            if (payment.status === breezSdk.PaymentStatus.Failed) return 'failed';
+            if (payment.status === breezSdk.PaymentStatus.Pending) return 'pending';
+            if (payment.status === breezSdk.PaymentStatus.Completed) return 'completed';
+            throw new Error('Withdrawal status unknown.');
         } finally {
             paymentInFlightRef.current = false;
         }

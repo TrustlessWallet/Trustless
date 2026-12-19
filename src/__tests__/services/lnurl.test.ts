@@ -105,9 +105,16 @@ describe('LNURL Service (lnurl.ts)', () => {
             expect(global.fetch).not.toHaveBeenCalled();
         });
 
+        it.each([[1000, 999], [1500, 1900], [-1, 2000], [1000, undefined]])('rejects unusable payment limits %s to %s', async (minSendable, maxSendable) => {
+            (global.fetch as jest.Mock).mockResolvedValueOnce({ json: async () => ({
+                tag: 'payRequest', minSendable, maxSendable, callback: 'https://example.com/cb',
+            }) });
+            await expect(resolveLnurlOrAddress('alice@example.com')).rejects.toThrow('Invalid Lightning payment request');
+        });
+
         it('passes an optional cancellation signal to fetch', async () => {
             const controller = new AbortController();
-            (global.fetch as jest.Mock).mockResolvedValueOnce({ json: async () => ({ tag: 'payRequest' }) });
+            (global.fetch as jest.Mock).mockResolvedValueOnce({ json: async () => ({ tag: 'payRequest', minSendable: 1000, maxSendable: 2000, callback: 'https://example.com/cb' }) });
             await resolveLnurlOrAddress('alice@example.com', { signal: controller.signal });
             expect(global.fetch).toHaveBeenCalledWith('https://example.com/.well-known/lnurlp/alice', { signal: controller.signal });
         });
@@ -119,7 +126,7 @@ describe('LNURL Service (lnurl.ts)', () => {
         });
 
         it('keeps @ signs in LUD-17 query parameters', async () => {
-            (global.fetch as jest.Mock).mockResolvedValueOnce({ json: async () => ({ tag: 'payRequest' }) });
+            (global.fetch as jest.Mock).mockResolvedValueOnce({ json: async () => ({ tag: 'payRequest', minSendable: 1000, maxSendable: 2000, callback: 'https://example.com/cb' }) });
             await resolveLnurlOrAddress('lnurlp://example.com/pay?email=alice@example.com');
             expect(global.fetch).toHaveBeenCalledWith('https://example.com/pay?email=alice@example.com');
         });
@@ -142,28 +149,33 @@ describe('LNURL Service (lnurl.ts)', () => {
     });
 
     describe('fetchLnurlInvoice', () => {
+        it.each([undefined, 'lnbc1mock', 'lnbc110n1mock', 'lnbc101n1mock'])('rejects missing or mismatched amounts in %s', async pr => {
+            (global.fetch as jest.Mock).mockResolvedValueOnce({ json: async () => ({ pr }) });
+            await expect(fetchLnurlInvoice('https://example.com/cb', 10000)).rejects.toThrow('Invoice amount');
+        });
+
         it('appends amount query parameter with "?" if none exists', async () => {
             (global.fetch as jest.Mock).mockResolvedValueOnce({
-                json: async () => ({ pr: 'lnbc100mock' })
+                json: async () => ({ pr: 'lnbc100n1mock' })
             });
 
             const result = await fetchLnurlInvoice('https://api.trustless.com/cb', 10000);
 
             // Assert exact URL construction
             expect(global.fetch).toHaveBeenCalledWith('https://api.trustless.com/cb?amount=10000');
-            expect(result).toBe('lnbc100mock');
+            expect(result).toBe('lnbc100n1mock');
         });
 
         it('appends amount query parameter with "&" if query params already exist', async () => {
             (global.fetch as jest.Mock).mockResolvedValueOnce({
-                json: async () => ({ pr: 'lnbc100mock2' })
+                json: async () => ({ pr: 'lnbc250n1mock' })
             });
 
             const result = await fetchLnurlInvoice('https://api.trustless.com/cb?user=123', 25000);
 
             // Assert exact URL construction
             expect(global.fetch).toHaveBeenCalledWith('https://api.trustless.com/cb?user=123&amount=25000');
-            expect(result).toBe('lnbc100mock2');
+            expect(result).toBe('lnbc250n1mock');
         });
 
         it('throws an error bubbling up the provider reason if status is "ERROR"', async () => {

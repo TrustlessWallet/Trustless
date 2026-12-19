@@ -44,7 +44,8 @@ jest.mock('@breeztech/breez-sdk-spark-react-native', () => ({
     PaymentStatus: { Completed: 0, Pending: 1, Failed: 2 }, PaymentType: { Receive: 0, Send: 1 },
     InputType_Tags: { Bolt11Invoice: 'Bolt11Invoice', LightningAddress: 'LightningAddress', LnurlPay: 'LnurlPay' },
     SendPaymentMethod_Tags: { Bolt11Invoice: 'Bolt11Invoice', SparkAddress: 'SparkAddress', SparkInvoice: 'SparkInvoice' },
-    SendPaymentOptions: { Bolt11Invoice: { new: (value: any) => value } },
+    OnchainConfirmationSpeed: { Fast: 0, Medium: 1, Slow: 2 },
+    SendPaymentOptions: { BitcoinAddress: class {}, Bolt11Invoice: { new: (value: any) => value } },
     FeePolicy: { FeesExcluded: 0 }, BitcoinNetwork: { Bitcoin: 0, Testnet3: 1 },
     PaymentDetails_Tags: { Lightning: 'Lightning' },
     PaymentRequest: { Input: { new: (value: any) => ({ tag: 'Input', inner: value }) } },
@@ -308,7 +309,18 @@ it('keeps active-wallet readers still through Lightning-only updates and deliver
     view.unmount();
 });
 
+it('does not preload an unused invoice when a Lightning address is available', async () => {
+    const sync = deferred<any>();
+    a.syncWallet.mockReturnValue(sync.promise);
+    const hook = renderHook(() => useWallet(), { wrapper });
+    await waitFor(() => expect(hook.result.current.lightningAddress).toBe('test@example.test'));
+    await act(async () => { sync.resolve({}); });
+    await waitFor(() => expect(hook.result.current.lightningLastSyncedAt).not.toBeNull());
+    expect(a.receivePayment).not.toHaveBeenCalled();
+});
+
 it('creates the default invoice only after the initial Lightning sync completes', async () => {
+    a.getLightningAddress.mockResolvedValue({ lightningAddress: '' });
     const sync = deferred<any>();
     a.syncWallet.mockReturnValue(sync.promise);
     const hook = renderHook(() => useWallet(), { wrapper });
@@ -461,6 +473,48 @@ it('returns an actual payment receipt without waiting for blocked history', asyn
     await act(async () => { receipt = await result.current.payLightningInvoice('lnbc-test'); });
     expect(receipt).toMatchObject({ paymentHash: 'payment-1', amountMsat: 123000, feeMsat: 2000, paymentTime: 1234, status: 'complete' });
     await act(async () => { history.resolve({ payments: [] }); });
+});
+
+it.each([[0, 'completed'], [1, 'pending'], [2, 'failed']] as const)('reports withdrawal status %i once', async (status, expected) => {
+    const { result } = await connected();
+    a.prepareSendPayment.mockResolvedValueOnce({
+        amount: 123n, feePolicy: 0,
+        paymentMethod: { tag: 'BitcoinAddress', inner: { feeQuote: {
+            expiresAt: BigInt(Math.floor(Date.now() / 1000) + 60), isEstimate: false,
+        } } },
+    } as any);
+    a.sendPayment.mockResolvedValueOnce({ payment: payment('withdraw', status) });
+    const quote = await result.current.prepareWithdrawToOnchain('address', 123);
+    await act(async () => {
+        await expect(result.current.withdrawToOnchain(quote, 'normal')).resolves.toBe(expected);
+        await expect(result.current.withdrawToOnchain(quote, 'normal')).rejects.toThrow('prepare this withdrawal again');
+    });
+    expect(a.sendPayment).toHaveBeenCalledTimes(1);
+});
+
+it('refuses mismatched, amountless or non-invoice callback results before preparation', async () => {
+    const { result } = await connected();
+    for (const parsed of [
+        { tag: 'Bolt11Invoice', inner: [{ amountMsat: 124000n }] },
+        { tag: 'Bolt11Invoice', inner: [{}] },
+        { tag: 'LnurlPay', inner: [{}] },
+    ]) {
+        a.parse.mockResolvedValueOnce(parsed);
+        await expect(result.current.payLightningInvoice('callback', undefined, 123)).rejects.toThrow('amount changed');
+    }
+    expect(a.prepareSendPayment).not.toHaveBeenCalled();
+    expect(a.sendPayment).not.toHaveBeenCalled();
+});
+
+it('checks the prepared sats for fixed and amountless payments before dispatch', async () => {
+    const { result } = await connected();
+    a.parse.mockResolvedValueOnce({ tag: 'Bolt11Invoice', inner: [{ amountMsat: 123000n }] });
+    a.prepareSendPayment.mockResolvedValueOnce({ amount: 124n });
+    await expect(result.current.payLightningInvoice('fixed', undefined, 123)).rejects.toThrow('does not match');
+    expect(a.sendPayment).not.toHaveBeenCalled();
+    a.parse.mockResolvedValueOnce({ tag: 'Bolt11Invoice', inner: [{}] });
+    await act(async () => { await result.current.payLightningInvoice('amountless', 123, 123); });
+    expect(a.sendPayment).toHaveBeenCalledTimes(1);
 });
 
 it('does not publish a temporary SDK balance reservation after a failed send', async () => {
