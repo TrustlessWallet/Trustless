@@ -1,13 +1,16 @@
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import ReceiveScreen from '../../screens/ReceiveScreen';
 import { useWallet } from '../../contexts/WalletContext';
 
+let mockFocused = true;
+const mockNavigate = jest.fn();
 let mockMode = 'lightning';
 jest.mock('../../contexts/WalletContext', () => ({ useWallet: jest.fn() }));
 jest.mock('@react-navigation/native', () => ({ ...jest.requireActual('@react-navigation/native'),
-    useNavigation: () => ({ setOptions: jest.fn(), goBack: jest.fn() }),
-    useRoute: () => ({ params: { mode: mockMode } }), useIsFocused: () => true,
+    useNavigation: () => ({ navigate: mockNavigate, setOptions: jest.fn(), goBack: jest.fn() }),
+    useRoute: () => ({ params: { mode: mockMode } }), useIsFocused: () => mockFocused,
 }));
 jest.mock('../../contexts/ThemeContext', () => ({ useTheme: () => ({ isDark: true, theme: { colors: { primary: '#fff', background: '#000', muted: '#888' } } }) }));
 jest.mock('@expo/vector-icons', () => ({ Feather: 'Feather' }));
@@ -21,6 +24,7 @@ jest.mock('react-native-qrcode-svg', () => {
 
 let wallet: any;
 beforeEach(() => {
+    mockFocused = true;
     mockMode = 'lightning';
     wallet = {
         activeWallet: { id: 'a', derivedReceiveAddresses: [], derivedChangeAddresses: [], derivedAddressInfoCache: [] },
@@ -99,6 +103,27 @@ function receivePool(count: number, used = 0) {
         derivedAddressInfoCache: addresses.map(item => ({ ...item, balance: 0, tx_count: Number(item.index < used) })),
     };
 }
+
+it('keeps the used balance visible under Address Details and refreshes privacy on return', async () => {
+    receivePool(21, 1);
+    wallet.activeWallet.derivedAddressInfoCache[0].balance = 12345;
+    const read = AsyncStorage.getItem as jest.Mock;
+    read.mockResolvedValueOnce('false');
+    const screen = render(<ReceiveScreen />);
+    await screen.findByText(/0\.00012345/);
+    fireEvent.press(screen.getByText('Address 0'));
+    expect(mockNavigate).toHaveBeenCalledWith('AddressDetails', { address: 'address-0' });
+    mockFocused = false;
+    screen.rerender(<ReceiveScreen />);
+    expect(screen.getByText(/0\.00012345/)).toBeTruthy();
+    expect(screen.queryByText('*******')).toBeNull();
+
+    read.mockResolvedValueOnce('true');
+    mockFocused = true;
+    screen.rerender(<ReceiveScreen />);
+    expect(await screen.findByText('*******')).toBeTruthy();
+    expect(screen.queryByText(/0\.00012345/)).toBeNull();
+});
 
 it.each([0, 7])('rotates immediately on the first tap with %i used addresses and no network refresh', used => {
     receivePool(20 + used, used);
