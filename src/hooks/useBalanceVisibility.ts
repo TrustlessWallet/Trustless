@@ -1,19 +1,17 @@
 import { useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-// Start each focus interval masked, even if a previous read allowed display.
+// A sheet can leave the previous screen visible. Preserve its confirmed
+// preference while covered and refresh on return. Start masked on mount.
 export function useBalanceVisibility(focused: boolean) {
   const [hidden, setHidden] = useState(true);
   useEffect(() => {
+    if (!focused) return;
     let current = true;
-    if (!focused) {
-      setHidden(true);
-      return;
-    }
     void AsyncStorage.getItem('@hideWalletBalance').then(value => {
       if (current) setHidden(value !== null && value !== 'false');
     }).catch(() => { if (current) setHidden(true); });
     return () => { current = false; };
   }, [focused]);
-  return !focused || hidden;
+  return hidden;
 }
