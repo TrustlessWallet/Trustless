@@ -128,7 +128,7 @@ export type RootStackParamList = {
   UnilateralExit: undefined;
   Send: {
     selectedAddress?: string; mode?: 'onchain' | 'lightning'; prefill?: string;
-    autoConfirm?: boolean;
+    autoConfirm?: { walletId: string; sats: number };
   };
   Receive: { mode?: 'onchain' | 'lightning' };
   TransactionSuccess: {

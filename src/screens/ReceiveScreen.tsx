@@ -1,3 +1,5 @@
+import { terminalInvoiceErrorMessage } from '../services/terminalInvoiceError';
+import { parseSats } from '../services/paymentEntry';
 import { ActionButton } from '../components/ActionButton';
 import { FieldError } from '../components/FieldError';
 import { RECEIVE_GAP_LIMIT } from '../constants/wallet';
@@ -30,6 +32,13 @@ type ReceiveScreenRouteProp = RouteProp<RootStackParamList, 'Receive'>;
 const format_btc = (sats: number) => (sats / 100000000).toFixed(8);
 
 const ReceiveScreen = () => {
+  const { activeWallet } = useWallet();
+  const route = useRoute<ReceiveScreenRouteProp>();
+  // Reset the entire request before any effect can run for another wallet.
+  return <ReceiveForm key={JSON.stringify([activeWallet?.id, route.params?.mode])} />;
+};
+
+const ReceiveForm = () => {
   const route = useRoute<ReceiveScreenRouteProp>();
   const navigation = useNavigation<NavigationProp>();
   const isFocused = useIsFocused();
@@ -97,26 +106,11 @@ const ReceiveScreen = () => {
   }, []);
 
   useEffect(() => {
-    set_address_offset(0);
-    setAwaitingNext(false);
-    setPoolError(false);
-  }, [activeWallet?.id]);
-
-
-  useEffect(() => {
-    setAppliedAmountSats(0);
-    setModalAmountStr('');
-    setLightningInvoice('');
-    setInvoiceError(null);
-    ++invoiceRequestRef.current;
-  }, [mode, activeWallet?.id]);
-
-  useEffect(() => {
     const request = ++invoiceRequestRef.current;
     let cancelled = false;
     setInvoiceError(null);
     setLightningInvoice('');
-    if (mode !== 'lightning' || !isLightningInitialized) {
+    if (mode !== 'lightning' || !isLightningInitialized || (appliedAmountSats === 0 && lightningAddress)) {
       setIsGeneratingLightning(false);
       return;
     }
@@ -129,13 +123,13 @@ const ReceiveScreen = () => {
     getLightningInvoice(appliedAmountSats).then(invoice => {
       if (!cancelled && request === invoiceRequestRef.current) setLightningInvoice(invoice);
     }).catch(error => {
-      if (!cancelled && request === invoiceRequestRef.current) setInvoiceError(error.message || 'Unable to create invoice.');
+      if (!cancelled && request === invoiceRequestRef.current) setInvoiceError(terminalInvoiceErrorMessage(error));
     }).finally(() => {
       if (!cancelled && request === invoiceRequestRef.current) setIsGeneratingLightning(false);
     });
     return () => { cancelled = true; };
   }, [mode, activeWallet?.id, isLightningInitialized, getLightningInvoice, appliedAmountSats,
-    appliedAmountSats === 0 ? defaultLightningInvoice : '', invoiceRetry]);
+    appliedAmountSats === 0 ? defaultLightningInvoice : '', appliedAmountSats === 0 ? lightningAddress : '', invoiceRetry]);
 
   const path_prefix = useMemo(() => {
     if (activeWallet?.derivation_path) return activeWallet.derivation_path.replace(/h/g, "'");
@@ -230,23 +224,11 @@ const ReceiveScreen = () => {
     setIsAmountModalVisible(true);
   };
 
-  const handleSaveAmount = async () => {
-    const cleanAmount = modalAmountStr.replace(',', '.');
-    const amountNum = parseFloat(cleanAmount);
-    if (!modalAmountStr || isNaN(amountNum) || amountNum <= 0) {
-      setAppliedAmountSats(0);
-      setIsAmountModalVisible(false);
-      if (mode === 'lightning' && isLightningInitialized) {
-        setLightningInvoice(defaultLightningInvoice);
-        setIsGeneratingLightning(false);
-      }
-      return;
-    }
-    const sats = parseInt(cleanAmount, 10);
-    setAppliedAmountSats(sats);
+  const amountSats = parseSats(modalAmountStr, 'sats');
+  const handleSaveAmount = () => {
+    if (amountSats === null) return;
+    setAppliedAmountSats(amountSats);
     setIsAmountModalVisible(false);
-
-    // The guarded effect generates the invoice for the selected amount.
   };
 
   const handleDiscardAmount = () => {
@@ -378,7 +360,7 @@ const ReceiveScreen = () => {
   const currentLnString = (appliedAmountSats === 0 && lightningAddress) ? lightningAddress : lightningInvoice;
   const qrEncodeString = (appliedAmountSats === 0 && lightningAddress) ? `lightning:${lightningAddress}` : lightningInvoice;
 
-  const isAmountValid = /^\d+$/.test(modalAmountStr) && Number.isSafeInteger(Number(modalAmountStr));
+  useEffect(() => { set_copied(false); }, [qrEncodeString]);
   const isAddressValid = addressUsername.trim().length > 0 && (!lightningAddress || addressUsername.trim().toLowerCase() !== lightningAddress.split('@')[0]);
 
   const memoizedOnchainQR = useMemo(() => {
@@ -408,7 +390,7 @@ const ReceiveScreen = () => {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={{ flex: 1, backgroundColor: theme.colors.background }}
     >
-      <Modal visible={isAmountModalVisible} transparent animationType="fade">
+      <Modal visible={isAmountModalVisible} onRequestClose={() => setIsAmountModalVisible(false)} transparent animationType="fade">
         <Pressable style={styles.modalOverlay} onPress={() => setIsAmountModalVisible(false)}>
           <KeyboardAvoidingView
             behavior={Platform.OS === 'ios' ? 'position' : undefined}
@@ -433,13 +415,13 @@ const ReceiveScreen = () => {
                 }
               />
 
-              <ActionButton label="Save amount" onPress={handleSaveAmount} disabled={!isAmountValid} style={{ marginTop: 16 }} />
+              <ActionButton label="Save amount" onPress={handleSaveAmount} disabled={amountSats === null} style={{ marginTop: 16 }} />
             </Pressable>
           </KeyboardAvoidingView>
         </Pressable>
       </Modal>
 
-      <Modal visible={isAddressModalVisible} transparent animationType="fade">
+      <Modal visible={isAddressModalVisible} onRequestClose={() => !isRegisteringAddress && setIsAddressModalVisible(false)} transparent animationType="fade">
         <Pressable style={styles.modalOverlay} onPress={() => !isRegisteringAddress && setIsAddressModalVisible(false)}>
           <KeyboardAvoidingView
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -601,7 +583,7 @@ const ReceiveScreen = () => {
           <View style={styles.lnContainer}>
             <View style={styles.lnContainer}>
               {invoiceError && (
-                <TouchableOpacity onPress={() => setInvoiceRetry(value => value + 1)}>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retry invoice" onPress={() => setInvoiceRetry(value => value + 1)}>
                   <Text style={styles.lnErrorText}>{invoiceError} Tap to retry.</Text>
                 </TouchableOpacity>
               )}

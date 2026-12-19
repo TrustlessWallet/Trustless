@@ -175,7 +175,7 @@ describe('SendScreen', () => {
         fireEvent.changeText(getByPlaceholderText('BOLT11 / LNURL / Lightning address'), 'lnbc1mockinvoice');
         fireEvent.changeText(getByPlaceholderText('0'), '500');
         fireEvent.press(getByText('Pay invoice'));
-        await waitFor(() => expect(mockPayLightningInvoice).toHaveBeenCalledWith('lnbc1mockinvoice', 500));
+        await waitFor(() => expect(mockPayLightningInvoice).toHaveBeenCalledWith('lnbc1mockinvoice', 500, 500));
         expect(resolveLnurlOrAddress).not.toHaveBeenCalled();
     });
 
@@ -237,14 +237,39 @@ describe('SendScreen', () => {
         expect(signal.aborted).toBe(true);
     });
 
+    it.each([
+        { walletId: 'test-wallet', sats: 100 },
+        { walletId: 'previous-wallet', sats: 2000 },
+    ])('requires manual review when NFC approval no longer matches %j', async autoConfirm => {
+        (useRoute as jest.Mock).mockReturnValue({ params: { mode: 'lightning', prefill: 'shop@example.com', autoConfirm } });
+        (resolveLnurlOrAddress as jest.Mock).mockResolvedValue({
+            tag: 'payRequest', minSendable: 2000000, maxSendable: 2000000, callback: 'https://example.com/cb',
+        });
+        const screen = renderSendScreen();
+        await screen.findByDisplayValue('2000');
+        expect(mockPayLightningInvoice).not.toHaveBeenCalled();
+        expect(screen.getByText('Pay invoice')).toBeEnabled();
+    });
+
+    it('clears a stale fee immediately when the sender edits the amount', async () => {
+        (useRoute as jest.Mock).mockReturnValue({ params: { mode: 'lightning' } });
+        mockEstimateLightningFee.mockResolvedValueOnce(7);
+        const screen = renderSendScreen();
+        fireEvent.changeText(screen.getByPlaceholderText('BOLT11 / LNURL / Lightning address'), 'lnbc1mockinvoice');
+        fireEvent.changeText(screen.getByPlaceholderText('0'), '500');
+        await screen.findByText('Routing fee: ~7 sats', {}, { timeout: 2500 });
+        fireEvent.changeText(screen.getByPlaceholderText('0'), '600');
+        expect(screen.queryByText('Routing fee: ~7 sats')).toBeNull();
+    });
+
     it('auto-confirms a fixed-amount LNURL prefill after resolution', async () => {
-        (useRoute as jest.Mock).mockReturnValue({ params: { mode: 'lightning', prefill: 'lightning:lnurlp://example.com/pay', autoConfirm: true } });
+        (useRoute as jest.Mock).mockReturnValue({ params: { mode: 'lightning', prefill: 'lightning:lnurlp://example.com/pay', autoConfirm: { walletId: 'test-wallet', sats: 2000 } } });
         (resolveLnurlOrAddress as jest.Mock).mockResolvedValue({ tag: 'payRequest', minSendable: 2000000, maxSendable: 2000000, callback: 'https://example.com/cb' });
         (fetchLnurlInvoice as jest.Mock).mockResolvedValue('lnbc20u1invoice');
         mockPayLightningInvoice.mockResolvedValue({ paymentHash: 'fixed-lnurl' });
         renderSendScreen();
         await waitForResolutionDelay();
-        await waitFor(() => expect(mockPayLightningInvoice).toHaveBeenCalledWith('lnbc20u1invoice', undefined));
+        await waitFor(() => expect(mockPayLightningInvoice).toHaveBeenCalledWith('lnbc20u1invoice', undefined, 2000));
     });
 
     it('resolves LUD-17 links whose query contains an @ sign', async () => {
@@ -279,7 +304,7 @@ describe('SendScreen', () => {
         const validBolt11 = 'lightning:lnbc100u1p3x...'; 
         
         (useRoute as jest.Mock).mockReturnValue({
-            params: { mode: 'lightning', prefill: validBolt11, autoConfirm: true }
+            params: { mode: 'lightning', prefill: validBolt11, autoConfirm: { walletId: 'test-wallet', sats: 10000 } }
         });
 
         // BOLT11 parsing doesn't use LNURL resolver, so it returns null
@@ -293,7 +318,7 @@ describe('SendScreen', () => {
             expect(mockPayLightningInvoice).toHaveBeenCalledTimes(1);
             expect(mockPayLightningInvoice).toHaveBeenCalledWith(
                 validBolt11.replace('lightning:', ''), 
-                undefined // No override amount needed for fixed BOLT11
+                undefined, 10000 // No override amount needed for fixed BOLT11
             );
         });
 
@@ -309,7 +334,7 @@ describe('SendScreen', () => {
         const lnurlRange = 'lightning:lnurl1dp68gurn8ghj7...';
         
         (useRoute as jest.Mock).mockReturnValue({
-            params: { mode: 'lightning', prefill: lnurlRange, autoConfirm: true }
+            params: { mode: 'lightning', prefill: lnurlRange, autoConfirm: { walletId: 'test-wallet', sats: 5000 } }
         });
 
         // Mock resolver returning a min/max range (1,000 - 10,000 sats)
@@ -340,7 +365,7 @@ describe('SendScreen', () => {
         const expensiveBolt11 = 'lightning:lnbc500u1p3x...'; 
         
         (useRoute as jest.Mock).mockReturnValue({
-            params: { mode: 'lightning', prefill: expensiveBolt11, autoConfirm: true }
+            params: { mode: 'lightning', prefill: expensiveBolt11, autoConfirm: { walletId: 'test-wallet', sats: 50000 } }
         });
 
         mockPayLightningInvoice.mockRejectedValueOnce(new Error('Insufficient funds from SDK'));
@@ -369,7 +394,7 @@ describe('SendScreen', () => {
 
     it('never applies an earlier auto-confirm request to a replacement invoice', async () => {
         (useRoute as jest.Mock).mockReturnValue({ params: {
-            mode: 'lightning', prefill: 'lnbc1mockinvoice', autoConfirm: true,
+            mode: 'lightning', prefill: 'lnbc1mockinvoice', autoConfirm: { walletId: 'test-wallet', sats: 10000 },
         } });
         const screen = renderSendScreen();
         fireEvent.changeText(screen.getByPlaceholderText('BOLT11 / LNURL / Lightning address'), 'lnbc100u1mock');
@@ -392,6 +417,16 @@ describe('SendScreen', () => {
         expect(Alert.alert).toHaveBeenCalledTimes(3);
         expect(fetchLnurlInvoice).not.toHaveBeenCalled();
         expect(mockPayLightningInvoice).not.toHaveBeenCalled();
+    });
+
+    it('opens coin control immediately with the current amount', async () => {
+        (useRoute as jest.Mock).mockReturnValue({ params: { mode: 'onchain' } });
+        const screen = renderSendScreen();
+        fireEvent.changeText(await screen.findByPlaceholderText('0.00'), '0.0005');
+        fireEvent.press(screen.getByText('Select UTXOs'));
+        expect(mockNavigate).toHaveBeenCalledWith('CoinControl', {
+            targetAmount: 50000, onSelect: expect.any(Function),
+        });
     });
 
     it('converts the amount and preserves the exact value when switching back', async () => {

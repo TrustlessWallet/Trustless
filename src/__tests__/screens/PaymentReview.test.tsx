@@ -34,7 +34,7 @@ let wallet: any;
 const speed = { l1BroadcastFeeSat: BigInt(100), userFeeSat: BigInt(5) };
 const quote = {
     paymentMethod: { tag: 'BitcoinAddress', inner: { feeQuote: {
-        speedSlow: speed, speedMedium: speed, speedFast: { ...speed, userFeeSat: BigInt(10) },
+        expiresAt: BigInt(Math.floor(Date.now() / 1000) + 3600), speedSlow: speed, speedMedium: speed, speedFast: { ...speed, userFeeSat: BigInt(10) },
     } } },
 };
 
@@ -51,7 +51,7 @@ beforeEach(() => {
         getLightningTopUpAddress: jest.fn(async () => 'destination'),
         createAndSignTransaction: jest.fn(async () => ({ txHex: 'hex', usedChangeIndex: 2 })),
         incrementChangeIndex: jest.fn(), triggerRefresh: jest.fn(),
-        prepareWithdrawToOnchain: jest.fn().mockResolvedValue(quote), withdrawToOnchain: jest.fn(),
+        prepareWithdrawToOnchain: jest.fn().mockResolvedValue(quote), withdrawToOnchain: jest.fn().mockResolvedValue('pending'),
     };
     (useWallet as jest.Mock).mockImplementation(() => wallet);
 });
@@ -203,4 +203,30 @@ it('allows retry after a rejected or incomplete fee quote without exposing SDK e
     fireEvent.press(screen.getByText('Review withdrawal'));
     expect(await screen.findByText('Confirm withdrawal')).toBeTruthy();
     expect(wallet.withdrawToOnchain).not.toHaveBeenCalled();
+});
+
+it('requires a new review if fees expire during authentication', async () => {
+    const screen = render(<WithdrawToOnchainScreen />);
+    fireEvent.changeText(screen.getByPlaceholderText('0.00'), '5000');
+    fireEvent.press(screen.getByText('Review withdrawal'));
+    const confirmButton = await screen.findByText('Confirm withdrawal');
+    (authenticate_transaction_action as jest.Mock).mockImplementationOnce(async () => {
+        jest.spyOn(Date, 'now').mockReturnValue(Number(quote.paymentMethod.inner.feeQuote.expiresAt) * 1000);
+        return true;
+    });
+    fireEvent.press(confirmButton);
+    expect(await screen.findByText(/Fee quote expired/)).toBeTruthy();
+    expect(wallet.withdrawToOnchain).not.toHaveBeenCalled();
+    expect(screen.getByText('Review withdrawal')).toBeEnabled();
+});
+
+it('does not present a failed withdrawal as a success or reuse the failed review', async () => {
+    wallet.withdrawToOnchain.mockResolvedValueOnce('failed');
+    const screen = render(<WithdrawToOnchainScreen />);
+    fireEvent.changeText(screen.getByPlaceholderText('0.00'), '5000');
+    fireEvent.press(screen.getByText('Review withdrawal'));
+    fireEvent.press(await screen.findByText('Confirm withdrawal'));
+    expect(await screen.findByText(/Withdrawal failed/)).toBeTruthy();
+    expect(screen.queryByText('Confirm withdrawal')).toBeNull();
+    expect(Alert.alert).not.toHaveBeenCalled();
 });

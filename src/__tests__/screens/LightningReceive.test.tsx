@@ -33,10 +33,26 @@ beforeEach(() => {
 it('shows a retryable error instead of a fake invoice', async () => {
     wallet.getLightningInvoice.mockRejectedValueOnce(new Error('Offline'));
     const screen = render(<ReceiveScreen />);
-    await waitFor(() => expect(screen.getByText('Offline Tap to retry.')).toBeTruthy());
+    await waitFor(() => expect(screen.getByLabelText('Retry invoice')).toBeTruthy());
     expect(screen.queryByTestId('invoice-qr')).toBeNull();
-    fireEvent.press(screen.getByText('Offline Tap to retry.'));
+    fireEvent.press(screen.getByLabelText('Retry invoice'));
     await waitFor(() => expect(screen.getByTestId('invoice-qr').props.children).toBe('invoice-a'));
+});
+
+it('uses the Lightning address directly and resets a custom request on wallet change', async () => {
+    wallet.lightningAddress = 'alice@example.com';
+    const screen = render(<ReceiveScreen />);
+    expect(screen.getByTestId('invoice-qr').props.children).toBe('lightning:alice@example.com');
+    expect(wallet.getLightningInvoice).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByText('Set amount'));
+    fireEvent.changeText(screen.getByPlaceholderText('0'), '123');
+    fireEvent.press(screen.getByText('Save amount'));
+    await waitFor(() => expect(screen.getByTestId('invoice-qr').props.children).toBe('invoice-a'));
+    expect(wallet.getLightningInvoice).toHaveBeenCalledWith(123);
+    wallet = { ...wallet, activeWallet: { ...wallet.activeWallet, id: 'b' }, lightningAddress: 'bob@example.com' };
+    screen.rerender(<ReceiveScreen />);
+    expect(screen.getByTestId('invoice-qr').props.children).toBe('lightning:bob@example.com');
+    expect(wallet.getLightningInvoice).toHaveBeenCalledTimes(1);
 });
 
 it('ignores an invoice from the previous wallet', async () => {

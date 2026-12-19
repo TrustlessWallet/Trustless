@@ -1,3 +1,4 @@
+import { parseBolt11Amount } from './paymentEntry';
 import { bech32 } from 'bech32';
 
 export const isLightningAddress = (input: string): boolean => {
@@ -41,11 +42,20 @@ export const resolveLnurlOrAddress = async (input: string, options?: { signal?: 
         : await fetch(url);
     const data = await response.json();
 
-    if (data.status === 'ERROR') {
+    if (data?.status === 'ERROR') {
         throw new Error(data.reason || 'LNURL provider returned an error.');
     }
 
-    return data; // Returns the LNURL metadata (minSendable, maxSendable, callback)
+    if (data?.tag === 'payRequest') {
+        const { minSendable, maxSendable, callback } = data;
+        if (!Number.isSafeInteger(minSendable) || !Number.isSafeInteger(maxSendable) ||
+            minSendable < 0 || maxSendable < Math.max(1000, minSendable) ||
+            Math.ceil(minSendable / 1000) > Math.floor(maxSendable / 1000) ||
+            typeof callback !== 'string' || !/^https?:\/\//i.test(callback) || !new URL(callback).hostname) {
+            throw new Error('Invalid Lightning payment request.');
+        }
+    }
+    return data;
 };
 
 export const fetchLnurlInvoice = async (callback: string, amountMsat: number) => {
@@ -53,9 +63,14 @@ export const fetchLnurlInvoice = async (callback: string, amountMsat: number) =>
     const response = await fetch(`${callback}${separator}amount=${amountMsat}`);
     const data = await response.json();
 
-    if (data.status === 'ERROR') {
+    if (data?.status === 'ERROR') {
         throw new Error(data.reason || 'Failed to fetch invoice from provider.');
     }
 
-    return data.pr; // Returns the raw BOLT11 invoice
+    const invoice = typeof data?.pr === 'string' ? data.pr.trim() : '';
+    const sats = parseBolt11Amount(invoice);
+    if (!sats || !Number.isSafeInteger(amountMsat) || sats * 1000 !== amountMsat) {
+        throw new Error('Invoice amount does not match the request.');
+    }
+    return invoice;
 };

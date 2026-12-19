@@ -3,7 +3,7 @@
     "name": "Trustless",
     "slug": "Trustless",
     "scheme": "trustless",
-    "version": "4.0.1",
+    "version": "4.0.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -30,7 +30,7 @@
       }
     },
     "android": {
-      "versionCode": 3,
+      "versionCode": 4,
       "Icon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#ffffff"
