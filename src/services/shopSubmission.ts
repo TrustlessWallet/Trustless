@@ -128,11 +128,11 @@ function validateRecord(value: ShopRecord) {
   }
 }
 
-async function request(path: string, options?: RequestInit) {
+async function request(path: string, options?: RequestInit, base = api, timeout = 20000) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 20000);
+  const timer = setTimeout(() => controller.abort(), timeout);
   try {
-    const response = await fetch(api + path, { ...options, credentials: 'omit', signal: controller.signal });
+    const response = await fetch(base + path, { ...options, credentials: 'omit', signal: controller.signal });
     return { status: response.status, ok: response.ok, body: await response.json().catch(() => null) };
   } finally {
     clearTimeout(timer);
@@ -143,8 +143,8 @@ export async function signIn(username: string, password: string) {
     throw new Error('Check your BTC Map username and password.');
   const res = await request('/users/' + encodeURIComponent(username.trim()) + '/tokens', {
     method: 'POST',
-    headers: { Authorization: 'Bearer ' + password, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ label: 'Trustless merchant submission' }),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ label: 'Trustless merchant submission', password }),
   });
   if (res.status === 401 || res.status === 404) throw new Error('Check your BTC Map username and password.');
   if (!res.ok || typeof res.body?.token !== 'string' || !res.body.token)
@@ -170,13 +170,13 @@ export async function sendShop(
     throw new Error('Delivery unknown.');
   return { id: res.body.id };
 }
-export type OpenShop = { id: number; lat: number; lon: number; name: string; ticket_url?: string };
+export type OpenShop = { id: number; lat: number; lon: number; name: string; ticket_url?: string; localized_name?: Record<string, string> };
 async function searchShops(path: string): Promise<{ rows: OpenShop[]; complete: boolean }> {
   const res = await request(path);
   if (!res.ok || !Array.isArray(res.body)) throw new Error('Review status unavailable.');
   const rows = res.body.filter(
     (row) =>
-      Number.isSafeInteger(row?.id) &&
+      Number.isSafeInteger(row?.id) && row.id > 0 &&
       typeof row.name === 'string' &&
       validPin({ latitude: row.lat, longitude: row.lon })
   );
@@ -190,7 +190,7 @@ export function nearbyPlaces(pin: Pin) {
   return searchShops(`/places/search/?lat=${pin.latitude}&lon=${pin.longitude}&radius_km=0.08`);
 }
 export function reviewTicket(row: OpenShop) {
-  return row.ticket_url && /^https:\/\/gitea\.btcmap\.org\/teambtcmap\/btcmap-data\/issues\/\d+$/.test(row.ticket_url)
+  return typeof row.ticket_url === 'string' && /^https:\/\/gitea\.btcmap\.org\/teambtcmap\/btcmap-data\/issues\/\d+$/.test(row.ticket_url)
     ? row.ticket_url
     : undefined;
 }
@@ -224,4 +224,56 @@ export function sameReceipt(a: ShopRecord, b: ShopRecord) {
   return a.id !== undefined
     ? a.id === b.id
     : a.outcome === b.outcome && JSON.stringify(a.draft) === JSON.stringify(b.draft);
+}
+
+// The v4 queue only contains open submissions. BTC Map's public review
+// tracker also contains imports and verifications with overlapping IDs.
+const issues = 'https://gitea.btcmap.org/api/v1/repos/teambtcmap/btcmap-data/issues';
+type Review = { url: string; state: 'open' | 'added' | 'rejected' | 'closed'; place?: OpenShop };
+
+export async function lookupReview(id: number, candidates: OpenShop[]): Promise<Review | undefined> {
+  if (!Number.isSafeInteger(id) || id <= 0) return;
+  const result = await request('?state=all&q=Id%3A%20' + id + '&type=issues', undefined, issues, 8000);
+  if (!result.ok || !Array.isArray(result.body)) return;
+  const matches = result.body.filter((issue) => {
+    const labels = Array.isArray(issue?.labels) ? issue.labels.map((label: {name?: string}) => label?.name) : [];
+    const lines = typeof issue?.body === 'string' ? issue.body.trim().split(/\r?\n/, 2) : [];
+    return issue?.user?.login === 'btcmap-bot' && labels.includes('type/location-submission') &&
+      labels.includes('import/user') && lines[0] === 'Id: ' + id && lines[1] === 'Origin: user' &&
+      Number.isSafeInteger(issue.number) && issue.number > 0 && ['open', 'closed'].includes(issue.state);
+  });
+  if (matches.length !== 1) return;
+  const issue = matches[0];
+  const url = 'https://gitea.btcmap.org/teambtcmap/btcmap-data/issues/' + issue.number;
+  if (issue.state === 'open') return { url, state: 'open' };
+  const labels = new Set(issue.labels.map((label: { name?: string }) => label?.name));
+  const added = labels.has('status/added');
+  const rejected = labels.has('status/rejected');
+  if (added === rejected) return { url, state: 'closed' };
+  if (rejected) return { url, state: 'rejected' };
+
+  // Reviewers sometimes correct the shop name. Only use a merchant ID
+  // from the conversation when it also occurs in the local place search.
+  const review: Review = { url, state: 'added' };
+  if (!candidates.length) return review;
+  const comments = await request('/' + issue.number + '/comments', undefined, issues, 6000).catch(() => null);
+  if (!comments?.ok || !Array.isArray(comments.body)) return review;
+  const ids = new Set<number>();
+  for (const comment of comments.body) {
+    if (typeof comment?.body !== 'string') continue;
+    const links = /https:\/\/btcmap\.org\/merchant\/(\d+)\b/g;
+    let match;
+    while ((match = links.exec(comment.body))) ids.add(Number(match[1]));
+  }
+  const places = candidates.filter(place => ids.has(place.id));
+  if (places.length === 1) review.place = places[0];
+  return review;
+}
+
+export function matchingShops(pin: Pin, name: string, rows: OpenShop[]) {
+  const normalize = (value: string) => value.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
+  const target = normalize(name);
+  return rows.filter(row => nearby(pin, row.lat, row.lon) &&
+    [row.name, ...Object.values(row.localized_name ?? {})].some(value =>
+      typeof value === 'string' && normalize(value) === target));
 }

@@ -11,13 +11,14 @@ it('posts only reviewed shop fields under the merchant session and revokes that 
   const mock = jest.fn().mockResolvedValueOnce(response(200, { token: 'session' }))
     .mockResolvedValueOnce(response(200, { id: 17, origin: 'user' })).mockResolvedValueOnce(response(200, {}));
   global.fetch = mock;
-  const token = await signIn('a/b', 'password');
+  const token = await signIn('a/b', 'caffè🔑');
   await expect(sendShop(token, draft)).resolves.toEqual({ id: 17 });
   await signOut(token);
   expect(mock.mock.calls.map(([url]) => url)).toEqual([
     'https://api.btcmap.org/v4/users/a%2Fb/tokens', 'https://api.btcmap.org/v4/place-submissions', 'https://api.btcmap.org/v4/auth/signout',
   ]);
-  expect(mock.mock.calls[0][1].headers.Authorization).toBe('Bearer password');
+  expect(mock.mock.calls[0][1].headers.Authorization).toBeUndefined();
+  expect(JSON.parse(mock.mock.calls[0][1].body).password).toBe('caffè🔑');
   expect(mock.mock.calls[1][1].headers.Authorization).toBe('Bearer session');
   expect(JSON.parse(mock.mock.calls[1][1].body)).toEqual({ name: 'Cafe', category: 'cafe', lat: 43.55, lon: 10.31, extra_fields: { payment_methods: 'lightning' } });
 });

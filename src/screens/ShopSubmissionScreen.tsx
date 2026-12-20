@@ -36,6 +36,8 @@ import {
   emptyDraft,
   nearby,
   nearbyPlaces,
+  lookupReview,
+  matchingShops,
   openShops,
   Pin,
   readShopReceipts,
@@ -105,7 +107,7 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
   const [query, setQuery] = useState('');
   const [ticket, setTicket] = useState('');
   const [status, setStatus] = useState('');
-  const [listed, setListed] = useState<Match>();
+  const [listed, setListed] = useState<{ name: string; url: string; pin: Pin }>();
   const [retryConfirmed, setRetryConfirmed] = useState(false);
   const map = useRef<MapView>(null);
   const latest = useRef<ShopRecord | undefined>(undefined);
@@ -485,19 +487,39 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
       resetStatus();
       const [queue, places] = await Promise.all([openShops().catch(() => null), nearbyPlaces(pin).catch(() => null)]);
       if (!live.current) return;
-      const matchesName = (item: Match) => item.name.trim().toLowerCase() === d.name.trim().toLowerCase();
-      const published = places?.rows.find(matchesName);
       const row = record.id
         ? queue?.rows.find((r) => r.id === record.id)
-        : queue?.rows.find((r) => matchesName(r) && nearby(pin, r.lat, r.lon));
-      if (published) setListed({ name: published.name, url: 'https://btcmap.org/merchant/' + published.id });
-      if (row) {
+        : matchingShops(pin, d.name, queue?.rows ?? [])[0];
+      const candidates = (places?.rows ?? []).filter(r => nearby(pin, r.lat, r.lon));
+      const review = record.id && !row ? await lookupReview(record.id, candidates).catch(() => undefined) : undefined;
+      if (!live.current) return;
+      const matches = matchingShops(pin, d.name, candidates);
+      const published = review?.place ?? (matches.length === 1 ? matches[0] : undefined);
+      if (published && review?.state !== 'rejected') {
+        setListed({
+          name: published.name,
+          url: 'https://btcmap.org/merchant/' + published.id,
+          pin: { latitude: published.lat, longitude: published.lon },
+        });
+      }
+      if (review) {
+        setTicket(review.url);
+        if (review.state === 'open') setStatus('Your submission is open for review.');
+        if (review.state === 'rejected') setStatus('BTC Map declined this submission. Open the review ticket for details.');
+        if (review.state === 'closed') setStatus('BTC Map closed the review without a confirmed decision. Check the ticket.');
+        if (review.state === 'added') setStatus(review.place
+          ? 'BTC Map added this shop. The pin shows its published location.'
+          : published ? 'BTC Map marked this shop as added. Check the nearby match below.'
+          : 'BTC Map marked this shop as added. Check the ticket for the listing or try again later.');
+      } else if (row) {
         setTicket(reviewTicket(row) ?? '');
         setStatus(
           record.id
             ? 'Your submission is open for review.'
             : 'A similar submission is open. Check it before submitting again.'
         );
+      } else if (matches.length > 1) {
+        setStatus('Several nearby listings share this name. Check BTC Map before submitting again.');
       } else if (published) {
         setStatus('A nearby listing has the same name. Open it to verify the shop.');
       } else if (!queue?.complete || !places?.complete) {
@@ -512,7 +534,7 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
         );
         setRetryConfirmed(record === currentRecord);
       }
-    }, 'Couldn’t check BTC Map. Try again later.');
+    }, 'Couldn’t check BTC Map. Try again later.', 'Check submission');
   }
   const progress = !record || hub || record.outcome ? null
     : auth ? 4 : record.step === 'review' ? 3 : record.step === 'details' ? 2 : 1;
@@ -713,33 +735,50 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
           </>
         ) : record.outcome ? (
           <>
-            {record.outcome === 'received' ? (
-              <View style={{ paddingVertical: 32 }}>
-                <AnimatedSuccess title="Submitted for review" />
+            {status || action === 'Check submission' ? (
+              <View style={{ gap: 8 }}>
+                <Text style={[styles.title, { color: colors.primary }]}>{d.name}</Text>
+                {record.id ? copy('Submission #' + record.id) : copy('Delivery unconfirmed')}
+                {status ? <Text accessibilityLiveRegion="polite" style={{ color: colors.primary, lineHeight: 22 }}>{status}</Text> : null}
               </View>
+            ) : record.outcome === 'received' ? (
+              <>
+                <View style={{ paddingVertical: 32 }}>
+                  <AnimatedSuccess title="Submitted for review" />
+                </View>
+                {copy(`BTC Map received ${d.name}. Submission #${record.id}.`)}
+              </>
             ) : (
-              <View style={{ alignItems: 'center', paddingVertical: 32, gap: 16 }}>
-                <Feather name="help-circle" size={48} color={colors.muted} />
-                <Text style={[styles.title, { color: colors.primary }]}>Delivery unconfirmed</Text>
+              <>
+                <View style={{ alignItems: 'center', paddingVertical: 32, gap: 16 }}>
+                  <Feather name="help-circle" size={48} color={colors.muted} />
+                  <Text style={[styles.title, { color: colors.primary }]}>Delivery unconfirmed</Text>
+                </View>
+                <Text style={{ color: colors.primary, fontFamily: 'SpaceMono-Bold' }}>{d.name}</Text>
+                {copy('We couldn’t confirm delivery. Check the queue before submitting again.')}
+              </>
+            )}
+            {button('Check submission', checkStatus, true)}
+            {ticket ? button('View review ticket', () => open(ticket)) : null}
+            {listed && (
+              <View style={{ gap: 8 }}>
+                {listed.name !== d.name && copy(listed.name)}
+                <MapView
+                  style={[styles.preview, { borderWidth: 1, borderColor: colors.primary }]}
+                  initialRegion={focusRegion(listed.pin)}
+                  scrollEnabled={false}
+                  zoomEnabled={false}
+                >
+                  <Marker coordinate={listed.pin} pinColor={colors.bitcoin} />
+                </MapView>
               </View>
             )}
-            {record.outcome === 'uncertain' && (
-              <Text style={{ color: colors.primary, fontFamily: 'SpaceMono-Bold' }}>{d.name}</Text>
-            )}
-            {copy(
-              record.outcome === 'received'
-                ? `BTC Map received ${d.name}. Submission #${record.id}.`
-                : 'We couldn’t confirm delivery. Check the queue before submitting again.'
-            )}
+            {listed
+              ? button('View matching shop on map', () => open(listed.url))
+              : button('View BTC Map', () => open('https://btcmap.org/map'))}
             {record === currentRecord &&
               record.outcome === 'received' &&
               button('Start another submission', () => startAnother('Start another submission'))}
-            {button('Check submission', checkStatus, true)}
-            {status ? copy(status) : null}
-            {ticket ? button('View review ticket', () => open(ticket)) : null}
-            {listed?.url
-              ? button('View matching shop on map', () => open(listed.url!))
-              : button('View BTC Map', () => open('https://btcmap.org/map'))}
             {retryConfirmed &&
               record === currentRecord &&
               !record.id &&
