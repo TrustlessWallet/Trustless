@@ -54,7 +54,11 @@ describe('BackupDisclaimerScreen', () => {
 
     async function choose(label: string) {
         await waitFor(() => expect(Alert.alert).toHaveBeenCalledTimes(1));
-        const buttons = jest.mocked(Alert.alert).mock.calls[0][2];
+        const [, message, buttons] = jest.mocked(Alert.alert).mock.calls[0];
+        expect(message).not.toContain('or QR code');
+        expect(buttons?.map(button => button.text)).toEqual([
+            'Enable biometrics', 'Continue without biometrics', 'Cancel',
+        ]);
         const button = buttons?.find(item => item.text === label);
         expect(button).toBeDefined();
         await act(async () => { button?.onPress?.(); });

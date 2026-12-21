@@ -22,11 +22,11 @@ function offerBiometrics() {
     return new Promise<'enable' | 'skip' | 'cancel'>(resolve => {
         Alert.alert(
             'Enable biometrics?',
-            'Use biometrics to unlock Trustless, view your recovery phrase or QR code, and confirm transactions. You can change this in Settings.',
+            'Use biometrics to unlock Trustless, view your recovery phrase, and confirm transactions. You can change this in Settings.',
             [
-                { text: 'Cancel', style: 'cancel', onPress: () => resolve('cancel') },
-                { text: 'Continue without biometrics', onPress: () => resolve('skip') },
                 { text: 'Enable biometrics', onPress: () => resolve('enable') },
+                { text: 'Continue without biometrics', onPress: () => resolve('skip') },
+                { text: 'Cancel', style: 'cancel', onPress: () => resolve('cancel') },
             ],
             { cancelable: true, onDismiss: () => resolve('cancel') },
         );
