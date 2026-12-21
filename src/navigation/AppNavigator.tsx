@@ -390,6 +390,14 @@ const AppNavigator = ({ onBootReady }: { onBootReady?: () => void }) => {
     animation: 'slide_from_bottom',
   } : {};
 
+  // A content-sized iOS sheet can grow with the scroll content when the keyboard opens.
+  const liquidityFormOptions = ({ navigation, route }: NativeStackScreenProps<RootStackParamList, 'LightningTopUp' | 'WithdrawToOnchain'>): NativeStackNavigationOptions => ({
+    title: route.name === 'LightningTopUp' ? 'Lightning top up' : 'Withdraw to on-chain',
+    presentation: 'modal',
+    ...android_sheet_options,
+    headerRight: () => <CloseButton onPress={() => navigation.goBack()} />,
+  });
+
   if (is_loading || !nav_state_resolved) {
     return <View style={{ flex: 1, backgroundColor: theme.colors.background }} />;
   }
@@ -464,9 +472,9 @@ const AppNavigator = ({ onBootReady }: { onBootReady?: () => void }) => {
             title: 'Manage liquidity',
             sheetAllowedDetents: 'fitToContents',
           }} />
-          <Stack.Screen name="LightningTopUp" component={LightningTopUpScreen} options={{ title: 'Lightning top up' }} />
+          <Stack.Screen name="LightningTopUp" component={LightningTopUpScreen} options={liquidityFormOptions} />
           <Stack.Screen name="UnilateralExit" component={UnilateralExitScreen} options={{ title: 'Unilateral exit' }} />
-          <Stack.Screen name="WithdrawToOnchain" component={WithdrawToOnchainScreen} options={{ title: 'Withdraw to on-chain' }} />
+          <Stack.Screen name="WithdrawToOnchain" component={WithdrawToOnchainScreen} options={liquidityFormOptions} />
           <Stack.Screen name="TransactionConfirm" component={TransactionConfirmScreen} options={{ title: 'Confirm transaction' }} />
           <Stack.Screen name="TransactionSuccess" component={TransactionSuccessScreen} options={{ headerShown: false }} />
           <Stack.Screen name="ExportPSBT" component={ExportPSBTScreen} options={{ title: 'Export transaction' }} />

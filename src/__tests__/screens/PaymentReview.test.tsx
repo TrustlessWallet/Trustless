@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert, Keyboard, ScrollView, StyleSheet } from 'react-native';
+import { Alert, ScrollView, StyleSheet } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { useRoute } from '@react-navigation/native';
 import { useWallet } from '../../contexts/WalletContext';
@@ -54,55 +54,26 @@ beforeEach(() => {
 });
 afterEach(() => { jest.restoreAllMocks(); });
 
-it.each([
-    { Screen: LightningTopUpScreen, option: 'Custom', placeholder: '0' },
-    { Screen: WithdrawToOnchainScreen, option: 'External', placeholder: 'bc1q...' },
-])('scrolls the amount and $option field above the keyboard and restores normal spacing', async ({
-    Screen, option, placeholder,
-}) => {
-    const keyboard = jest.spyOn(Keyboard, 'addListener');
-    const screen = render(<Screen />);
-    const amount = await screen.findByPlaceholderText('0.00');
-    const scroll = screen.UNSAFE_getByType(ScrollView);
-    const padding = () => StyleSheet.flatten(scroll.props.contentContainerStyle).paddingBottom;
-    const viewport = { measureInWindow: (cb: Function) => cb(0, 100, 390, 700) };
-    jest.spyOn(scroll.instance, 'getNativeScrollRef').mockReturnValue(viewport);
-    const move = jest.spyOn(scroll.instance, 'scrollTo').mockImplementation(() => {});
-    const emit = (event: string) => {
-        const listener = keyboard.mock.calls.find(([name]) => name === event)?.[1];
-        expect(listener).toBeDefined();
-        act(() => listener!({ endCoordinates: { height: 300, screenY: 500 } } as any));
-    };
-    const field = (y: number) => ({ currentTarget: { measureInWindow: (cb: Function) => cb(0, y, 300, 50) } });
-    expect(padding()).toBe(24);
-    fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { x: 0, y: 30 } } });
-    fireEvent(amount, 'focus', field(610));
-    expect(move).not.toHaveBeenCalled();
-    emit('keyboardDidShow');
-    expect(padding()).toBe(324);
-    expect(move).toHaveBeenCalledWith({ y: 210, animated: true });
-
-    fireEvent(amount, 'blur');
-    fireEvent.press(screen.getByText(option));
-    const other = await screen.findByPlaceholderText(placeholder);
-    move.mockClear();
-    fireEvent(other, 'focus', field(350));
-    expect(move).not.toHaveBeenCalled();
-    fireEvent(other, 'focus', field(480));
-    expect(move).toHaveBeenCalledWith({ y: 80, animated: true });
-
-    emit('keyboardDidHide');
-    expect(padding()).toBe(24);
-
-    // A resized viewport already excludes the keyboard.
-    emit('keyboardDidShow');
-    expect(padding()).toBe(324);
-    viewport.measureInWindow = (cb: Function) => cb(0, 100, 390, 400);
-    fireEvent(scroll, 'layout', { nativeEvent: { layout: { height: 400, width: 390 } } });
-    expect(padding()).toBe(24);
-    emit('keyboardDidHide');
-    expect(padding()).toBe(24);
-});
+it.each([LightningTopUpScreen, WithdrawToOnchainScreen])(
+    '%p uses native keyboard insets with only normal padding at rest',
+    async Screen => {
+        const screen = render(<Screen />);
+        const amount = await screen.findByPlaceholderText('0.00');
+        const scroll = screen.UNSAFE_getByType(ScrollView);
+        expect(scroll.props.automaticallyAdjustKeyboardInsets).toBe(true);
+        const style = StyleSheet.flatten(scroll.props.contentContainerStyle);
+        expect(style.paddingBottom ?? style.paddingVertical ?? style.padding).toBe(24);
+        const scrollToEnd = jest.spyOn(scroll.instance, 'scrollToEnd');
+        jest.useFakeTimers();
+        try {
+            fireEvent(amount, 'focus');
+            act(() => { jest.advanceTimersByTime(250); });
+            expect(scrollToEnd).not.toHaveBeenCalled();
+        } finally {
+            jest.useRealTimers();
+        }
+    }
+);
 
 async function topUp(amount = '5000') {
     const screen = render(<LightningTopUpScreen />);

@@ -1,7 +1,6 @@
-import { useLiquidityKeyboard } from '../hooks/useLiquidityKeyboard';
 import { ActionButton } from '../components/ActionButton';
 import type { PrepareSendPaymentResponse } from '@breeztech/breez-sdk-spark-react-native';
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { View, StyleSheet, TouchableOpacity, Alert, ScrollView, Keyboard } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -43,7 +42,7 @@ const TransferForm = () => {
     const { theme } = useTheme();
     const styles = useMemo(() => getStyles(theme), [theme]);
 
-    const { scrollViewRef, inputEvents, scrollEvents, overlap } = useLiquidityKeyboard();
+    const scrollViewRef = useRef<ScrollView>(null);
 
     const MIN_WITHDRAW_SATS = 1000;
 
@@ -229,8 +228,8 @@ const TransferForm = () => {
             <View style={{ flex: 1 }}>
                 <ScrollView
                     ref={scrollViewRef}
-                    {...scrollEvents}
-                    contentContainerStyle={[styles.scrollContent, { paddingBottom: 24 + overlap }]}
+                    contentContainerStyle={styles.scrollContent}
+                    automaticallyAdjustKeyboardInsets
                     keyboardShouldPersistTaps="handled"
                     showsVerticalScrollIndicator={true}
                     bounces={false}
@@ -283,7 +282,6 @@ const TransferForm = () => {
                             <View style={styles.customAddressWrapper}>
                                 <Text style={styles.label}>Address</Text>
                                 <StyledInput
-                                    {...inputEvents}
                                     editable={!executing}
                                     value={customAddress}
                                     onChangeText={(t) => { setCustomAddress(t); resetReviewState(); }}
@@ -365,7 +363,6 @@ const TransferForm = () => {
                     <View style={[styles.section, styles.amountSection]}>
                         <Text style={styles.label}>Amount</Text>
                         <StyledInput
-                            {...inputEvents}
                             keyboardType="numeric"
                             value={amountStr}
                             onChangeText={handleAmountChange}
