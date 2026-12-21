@@ -1,4 +1,3 @@
-import { submittedHours } from './shopHours';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const api = 'https://api.btcmap.org/v4';
@@ -64,6 +63,15 @@ export function reviewDraft(d: ShopDraft): ShopDraft {
     hours: d.hours.trim(),
     website,
   };
+}
+
+// Keep the editable draft multiline. Only the API needs semicolon-separated rules.
+function submittedHours(value: string) {
+  return value
+    .split(/\r?\n/)
+    .map((line) => line.trim().replace(/;$/, ''))
+    .filter(Boolean)
+    .join('; ');
 }
 
 export function payload(d: ShopDraft) {

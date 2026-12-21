@@ -275,35 +275,23 @@ it('ignores a partial ID, verification ticket, other author and unrelated origin
   expect(view.queryByText('View review ticket')).toBeNull();
 });
 
-jest.mock('@expo/ui/community/datetime-picker', () => require('react-native').View);
-
-it('adds weekly hours and a dated closure, preserves line breaks through review and restores the draft', async () => {
+it('edits saved opening hours as multiline text and preserves line breaks through review', async () => {
   const wallet = 'merchant-hours';
-  const draft = { ...emptyDraft, name: 'Cafe', category: 'cafe', lightning: true, pin: { latitude: 40, longitude: 10 } };
+  const draft = {
+    ...emptyDraft, name: 'Cafe', category: 'cafe', lightning: true, pin: { latitude: 40, longitude: 10 },
+    hours: 'Mo,We 08:30-18:00\n2026 Dec 25 off',
+  };
   await saveShop(wallet, { draft, step: 'details' });
   const view = render(<ShopSubmissionScreen walletId={wallet} onClose={jest.fn()} />);
-  fireEvent.press(await view.findByText('More shop details'));
-  const press = (label: string) => fireEvent.press(view.getByText(label));
-  press('Choose days and times');
-  press('Mon');
-  press('Wed');
-  press('Opens 09:00');
-  fireEvent(view.getByTestId('hours-open'), 'valueChange', {}, new Date(2026, 11, 20, 8, 30));
-  press('Add hours');
-  press('Add more hours');
-  press('Specific date');
-  fireEvent(view.getByTestId('hours-date'), 'valueChange', {}, new Date(2026, 11, 25));
-  press('Closed');
-  press('Add hours');
-  const input = view.getByLabelText('Opening hours (optional)');
+  const input = await view.findByLabelText('Opening hours (optional)');
   expect(input.props.multiline).toBe(true);
   expect(input.props.submitBehavior).toBe('newline');
-  expect(input.props.value).toBe('Mo,We 08:30-18:00\n2026 Dec 25 off');
-  const hours = input.props.value + '\nPH off';
+  expect(input.props.value).toBe(draft.hours);
+  const hours = draft.hours + '\nPH off';
   fireEvent.changeText(input, hours);
-  press('Review shop');
-  expect(await view.findByText(/Mo,We 08:30/)).toBeTruthy();
+  fireEvent.press(view.getByText('Review shop'));
+  expect((await view.findByText(/Mo,We 08:30/)).props.children).toBe(hours);
   expect((await readShop(wallet))?.draft.hours).toBe(hours);
-  press('Edit details');
+  fireEvent.press(view.getByText('Edit details'));
   expect(view.getByLabelText('Opening hours (optional)').props.value).toBe(hours);
 });
