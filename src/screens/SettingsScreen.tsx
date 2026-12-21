@@ -20,12 +20,11 @@ import { PUBLIC_FALLBACK_KEY, getElectrumClient, resetActiveConnection, getActiv
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import build_info from '../constants/build.json';
-import { is_tx_biometrics_enabled, set_tx_biometrics_enabled, TX_BIOMETRIC_CONFIRM_KEY } from '../services/authState';
+import { BIOMETRICS_ENABLED_KEY, enableBiometrics, is_tx_biometrics_enabled, set_tx_biometrics_enabled, TX_BIOMETRIC_CONFIRM_KEY } from '../services/authState';
 
 
 type navigation_prop = NativeStackNavigationProp<RootStackParamList, 'MainTabs'>;
 
-const BIOMETRICS_ENABLED_KEY = '@biometricsEnabled';
 const AUTO_LOCK_TIME_KEY = '@autoLockTime';
 const HIDE_WALLET_BALANCE_KEY = '@hideWalletBalance';
 const DEFAULT_SCREEN_KEY = '@defaultScreen';
@@ -210,22 +209,9 @@ const SettingsScreen = () => {
 
       if (result.success) {
         const new_value = !is_biometrics_enabled;
-        await AsyncStorage.setItem(BIOMETRICS_ENABLED_KEY, new_value.toString());
+        if (new_value) await enableBiometrics();
+        else await AsyncStorage.setItem(BIOMETRICS_ENABLED_KEY, 'false');
         set_is_biometrics_enabled(new_value);
-
-        if (new_value) {
-          // Enabling biometrics for the first time: persist "Confirm
-          // transaction" as explicitly on, rather than leaving it to the
-          // implicit null-default inside is_tx_biometrics_enabled(). That
-          // implicit default is what caused the stale-switch bug - relying
-          // on it left room for the persisted state and the displayed
-          // switch to disagree. An explicit write here means there's only
-          // ever one source of truth on disk.
-          const existing_tx_pref = await AsyncStorage.getItem(TX_BIOMETRIC_CONFIRM_KEY);
-          if (existing_tx_pref === null) {
-            await set_tx_biometrics_enabled(true);
-          }
-        }
 
         // Refresh the sub-toggle immediately so it never lags behind what
         // authenticate_transaction_action() will actually enforce, instead
