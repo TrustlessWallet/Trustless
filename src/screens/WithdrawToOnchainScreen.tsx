@@ -3,7 +3,7 @@ import type { PrepareSendPaymentResponse } from '@breeztech/breez-sdk-spark-reac
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { View, StyleSheet, TouchableOpacity, Alert, ScrollView, Keyboard } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { Text } from '../components/StyledText';
 import { StyledInput } from '../components/StyledInput';
@@ -42,6 +42,7 @@ const TransferForm = () => {
     const { theme } = useTheme();
     const styles = useMemo(() => getStyles(theme), [theme]);
 
+    const { bottom } = useSafeAreaInsets();
     const scrollViewRef = useRef<ScrollView>(null);
 
     const MIN_WITHDRAW_SATS = 1000;
@@ -224,11 +225,11 @@ const TransferForm = () => {
     const canReview = !executing && amountStr.length > 0 && !localValidationErr && activeDestination && parseInt(amountStr, 10) >= MIN_WITHDRAW_SATS;
 
     return (
-        <SafeAreaView style={styles.container} edges={['bottom', 'left', 'right']}>
+        <SafeAreaView style={styles.container} edges={['left', 'right']}>
             <View style={{ flex: 1 }}>
                 <ScrollView
                     ref={scrollViewRef}
-                    contentContainerStyle={styles.scrollContent}
+                    contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(24, bottom) }]}
                     automaticallyAdjustKeyboardInsets
                     keyboardShouldPersistTaps="handled"
                     showsVerticalScrollIndicator={true}

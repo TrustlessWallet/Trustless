@@ -1,6 +1,7 @@
 import React from 'react';
 import { Alert, ScrollView, StyleSheet } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRoute } from '@react-navigation/native';
 import { useWallet } from '../../contexts/WalletContext';
 import { authenticate_transaction_action } from '../../services/authState';
@@ -9,6 +10,10 @@ import { LightningTopUpScreen } from '../../screens/LightningTopUpScreen';
 import { WithdrawToOnchainScreen } from '../../screens/WithdrawToOnchainScreen';
 import TransactionConfirmScreen from '../../screens/TransactionConfirmScreen';
 
+jest.mock('react-native-safe-area-context', () => ({
+    SafeAreaView: 'SafeAreaView',
+    useSafeAreaInsets: jest.fn(() => ({ bottom: 0 })),
+}));
 jest.mock('../../contexts/WalletContext', () => ({ useWallet: jest.fn() }));
 jest.mock('@react-navigation/native', () => ({ ...jest.requireActual('@react-navigation/native'),
     useNavigation: () => ({ goBack: jest.fn() }), useRoute: jest.fn(), useIsFocused: () => true,
@@ -36,6 +41,7 @@ const quote = {
 };
 
 beforeEach(() => {
+    (useSafeAreaInsets as jest.Mock).mockReturnValue({ bottom: 0 });
     jest.clearAllMocks();
     jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     (authenticate_transaction_action as jest.Mock).mockResolvedValue(true);
@@ -72,6 +78,18 @@ it.each([LightningTopUpScreen, WithdrawToOnchainScreen])(
         } finally {
             jest.useRealTimers();
         }
+    }
+);
+
+it.each([LightningTopUpScreen, WithdrawToOnchainScreen])(
+    '%p keeps the home indicator clearance inside the scrollable content',
+    async Screen => {
+        (useSafeAreaInsets as jest.Mock).mockReturnValue({ bottom: 34 });
+        const screen = render(<Screen />);
+        await screen.findByPlaceholderText('0.00');
+        expect(screen.UNSAFE_getByType(SafeAreaView).props.edges).toEqual(['left', 'right']);
+        const scroll = screen.UNSAFE_getByType(ScrollView);
+        expect(StyleSheet.flatten(scroll.props.contentContainerStyle).paddingBottom).toBe(34);
     }
 );
 
