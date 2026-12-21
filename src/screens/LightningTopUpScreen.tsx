@@ -1,6 +1,7 @@
+import { useLiquidityKeyboard } from '../hooks/useLiquidityKeyboard';
 import { ActionButton } from '../components/ActionButton';
 import { useAppNotice } from '../components/AppNotice';
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { View, StyleSheet, TouchableOpacity, ActivityIndicator, TextInput, Alert, ScrollView, Keyboard } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -29,7 +30,7 @@ const TransferForm = () => {
     const { theme, isDark } = useTheme();
     const styles = useMemo(() => getStyles(theme), [theme]);
 
-    const scrollViewRef = useRef<ScrollView>(null);
+    const { scrollViewRef, inputEvents, scrollEvents, overlap } = useLiquidityKeyboard();
 
     const MIN_TOPUP_SATS = 546;
 
@@ -311,8 +312,8 @@ const TransferForm = () => {
             <View style={{ flex: 1 }}>
                 <ScrollView
                     ref={scrollViewRef}
-                    contentContainerStyle={styles.scrollContent}
-                    automaticallyAdjustKeyboardInsets
+                    {...scrollEvents}
+                    contentContainerStyle={[styles.scrollContent, { paddingBottom: 24 + overlap }]}
                     keyboardShouldPersistTaps="handled"
                     showsVerticalScrollIndicator={true}
                     bounces={false}
@@ -363,6 +364,7 @@ const TransferForm = () => {
                             <View style={styles.customFeeContainer}>
                                 <Text style={styles.customFeeLabel}>Rate (sat/vB):</Text>
                                 <TextInput
+                                    {...inputEvents}
                                     style={styles.customFeeInput}
                                     keyboardType="numeric"
                                     value={customRate}
@@ -379,6 +381,7 @@ const TransferForm = () => {
                     <View style={[styles.section, styles.amountSection]}>
                         <Text style={styles.label}>Amount</Text>
                         <StyledInput
+                            {...inputEvents}
                             keyboardType="numeric"
                             value={amountStr}
                             onChangeText={handleAmountChange}
