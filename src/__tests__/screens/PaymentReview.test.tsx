@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert } from 'react-native';
+import { Alert, ScrollView, StyleSheet } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { useRoute } from '@react-navigation/native';
 import { useWallet } from '../../contexts/WalletContext';
@@ -18,9 +18,6 @@ jest.mock('@expo/vector-icons', () => ({ Feather: 'Feather' }));
 jest.mock('../../components/StyledText', () => ({ Text: require('react-native').Text }));
 jest.mock('../../components/StyledInput', () => ({ StyledInput: require('react-native').TextInput }));
 jest.mock('../../components/AddressText', () => ({ AddressText: () => null }));
-jest.mock('../../hooks/useKeyboardScroll', () => ({ useKeyboardScroll: () => ({
-    scrollViewRef: { current: null }, paddingBottom: 0, handleInputFocus: jest.fn(),
-}) }));
 jest.mock('../../services/authState', () => ({ authenticate_transaction_action: jest.fn() }));
 jest.mock('../../services/electrum', () => ({}));
 jest.mock('../../services/bitcoin', () => ({
@@ -56,6 +53,27 @@ beforeEach(() => {
     (useWallet as jest.Mock).mockImplementation(() => wallet);
 });
 afterEach(() => { jest.restoreAllMocks(); });
+
+it.each([LightningTopUpScreen, WithdrawToOnchainScreen])(
+    '%p uses native keyboard insets with only normal padding at rest',
+    async Screen => {
+        const screen = render(<Screen />);
+        const amount = await screen.findByPlaceholderText('0.00');
+        const scroll = screen.UNSAFE_getByType(ScrollView);
+        expect(scroll.props.automaticallyAdjustKeyboardInsets).toBe(true);
+        const style = StyleSheet.flatten(scroll.props.contentContainerStyle);
+        expect(style.paddingBottom ?? style.paddingVertical ?? style.padding).toBe(24);
+        const scrollToEnd = jest.spyOn(scroll.instance, 'scrollToEnd');
+        jest.useFakeTimers();
+        try {
+            fireEvent(amount, 'focus');
+            act(() => { jest.advanceTimersByTime(250); });
+            expect(scrollToEnd).not.toHaveBeenCalled();
+        } finally {
+            jest.useRealTimers();
+        }
+    }
+);
 
 async function topUp(amount = '5000') {
     const screen = render(<LightningTopUpScreen />);
