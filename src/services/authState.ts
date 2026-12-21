@@ -7,7 +7,7 @@ let biometric_prompt_generation = 0;
 const scoped_biometric_prompts = new Set<symbol>();
 
 export const TX_BIOMETRIC_CONFIRM_KEY = '@require_biometric_tx_confirm';
-const BIOMETRICS_ENABLED_KEY = '@biometricsEnabled';
+export const BIOMETRICS_ENABLED_KEY = '@biometricsEnabled';
 
 export const authenticate_session = async (): Promise<boolean> => {
   try {
@@ -76,6 +76,14 @@ export const is_tx_biometrics_enabled = async (): Promise<boolean> => {
 export const set_tx_biometrics_enabled = async (enabled: boolean): Promise<void> => {
   await AsyncStorage.setItem(TX_BIOMETRIC_CONFIRM_KEY, enabled ? 'true' : 'false');
 };
+
+// Call only after successful device authentication. Keep an existing transaction preference.
+export async function enableBiometrics() {
+  if (await AsyncStorage.getItem(TX_BIOMETRIC_CONFIRM_KEY) === null) {
+    await set_tx_biometrics_enabled(true);
+  }
+  await AsyncStorage.setItem(BIOMETRICS_ENABLED_KEY, 'true');
+}
 
 export const authenticate_transaction_action = async (
   promptMessage: string = 'Confirm transaction'

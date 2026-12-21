@@ -158,7 +158,6 @@ const WalletOptionsScreen = () => {
                     <View style={styles.row_wrapper}>
                         <TouchableOpacity style={styles.row} onPress={handle_remove_wallet}>
                             <View style={styles.row_left}>
-                                <Feather name="trash-2" size={18} color={theme.colors.primary} />
                                 <Text style={styles.row_label}>Delete wallet</Text>
                             </View>
                             <Feather name="chevron-right" size={24} color={theme.colors.primary} />

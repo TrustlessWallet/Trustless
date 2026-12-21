@@ -1,6 +1,6 @@
 import { useAppNotice } from '../components/AppNotice';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { View, StyleSheet, TouchableOpacity, ActivityIndicator, AppState } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ActivityIndicator, Alert, AppState } from 'react-native';
 import { Text } from '../components/StyledText';
 import SmallNativeSheetOutline from '../components/SmallNativeSheetOutline';
 import { Feather } from '@expo/vector-icons';
@@ -12,13 +12,26 @@ import { useTheme } from '../contexts/ThemeContext';
 import { Theme } from '../constants/theme';
 import * as LocalAuthentication from 'expo-local-authentication';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { begin_biometric_prompt } from '../services/authState';
+import { begin_biometric_prompt, BIOMETRICS_ENABLED_KEY, enableBiometrics } from '../services/authState';
 import { useFocusEffect } from '@react-navigation/native';
 
 type navigation_prop = NativeStackNavigationProp<any>;
 type route_prop_type = RouteProp<RootStackParamList, 'BackupDisclaimer'>;
 
-const BIOMETRICS_ENABLED_KEY = '@biometricsEnabled';
+function offerBiometrics() {
+    return new Promise<'enable' | 'skip' | 'cancel'>(resolve => {
+        Alert.alert(
+            'Enable biometrics?',
+            'Use biometrics to unlock Trustless, view your recovery phrase or QR code, and confirm transactions. You can change this in Settings.',
+            [
+                { text: 'Cancel', style: 'cancel', onPress: () => resolve('cancel') },
+                { text: 'Continue without biometrics', onPress: () => resolve('skip') },
+                { text: 'Enable biometrics', onPress: () => resolve('enable') },
+            ],
+            { cancelable: true, onDismiss: () => resolve('cancel') },
+        );
+    });
+}
 
 const BackupDisclaimerScreen = () => {
   const appNotice = useAppNotice();
@@ -90,28 +103,42 @@ const BackupDisclaimerScreen = () => {
     };
 
     const authenticate_and_fetch = async (destination: string) => {
-    appNotice.dismiss();
+        appNotice.dismiss();
         const id = ++request_id.current;
         if (destination === 'ShowMnemonic') set_is_loading_phrase(true);
         else set_is_loading_qr(true);
         try {
             const saved_setting = await AsyncStorage.getItem(BIOMETRICS_ENABLED_KEY);
             if (!is_current(id)) return;
-            if (saved_setting === 'true') {
+            // A missing preference means no decision yet. Respect an explicit Off in Settings.
+            let enabling = false;
+            if (saved_setting === null && await LocalAuthentication.isEnrolledAsync()) {
+                if (!is_current(id) || !await wait_until_active() || !is_current(id)) return;
+                const choice = await offerBiometrics();
+                if (choice === 'cancel' || !is_current(id) || !await wait_until_active() || !is_current(id)) return;
+                enabling = choice === 'enable';
+                if (!enabling) await AsyncStorage.setItem(BIOMETRICS_ENABLED_KEY, 'false');
+            }
+            if (!is_current(id)) return;
+            if (saved_setting === 'true' || enabling) {
                 const end_prompt = begin_biometric_prompt();
                 let authenticated = false;
                 try {
                     const auth_result = await LocalAuthentication.authenticateAsync({
-                        promptMessage: 'Authenticate to view your recovery phrase',
-                        fallbackLabel: 'Use Passcode',
+                        promptMessage: enabling
+                            ? 'Enable biometrics and view your recovery phrase'
+                            : 'Authenticate to view your recovery phrase',
+                        ...(enabling ? { disableDeviceFallback: true } : { fallbackLabel: 'Use Passcode' }),
                     });
                     authenticated = auth_result.success === true;
                 } finally {
                     end_prompt();
                 }
                 if (!authenticated || !is_current(id) || !await wait_until_active() || !is_current(id)) return;
+                if (enabling) await enableBiometrics();
             }
 
+            if (!is_current(id) || !await wait_until_active() || !is_current(id)) return;
             const mnemonic = await getMnemonicForWallet(walletId);
             if (!is_current(id) || !await wait_until_active() || !is_current(id)) return;
             if (mnemonic) {
