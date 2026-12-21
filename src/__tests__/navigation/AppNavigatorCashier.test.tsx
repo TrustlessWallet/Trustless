@@ -14,6 +14,7 @@ const mockContainers: { initialState?: unknown }[] = [];
 const mockNavigators: { initialRouteName?: string }[] = [];
 let mockDark = false;
 let mockScreenOptions: unknown;
+const mockLiquidityForms = new Map<string, unknown>();
 const mockSmallSheets = new Map<string, unknown>();
 jest.mock('../../screens/ManageLiquidityScreen', () => () => null);
 let mockAuthOptions: any;
@@ -85,6 +86,9 @@ jest.mock('@react-navigation/native-stack', () => ({
     },
     Screen: ({ name, options }: { name: string; options: unknown }) => {
       if (['WalletSetupSuccess', 'ManageLiquidity', 'AddWalletOptions', 'BackupDisclaimer'].includes(name)) mockSmallSheets.set(name, options);
+      if (['LightningTopUp', 'WithdrawToOnchain'].includes(name)) {
+        mockLiquidityForms.set(name, typeof options === 'function' ? options({ route: { name }, navigation: mockNavRef }) : options);
+      }
       if (name === 'AuthCheck') mockAuthOptions = options;
       mockRoutes.push(name);
       return null;
@@ -100,6 +104,7 @@ beforeEach(async () => {
   jest.spyOn(AppState, 'addEventListener').mockImplementation(() => ({ remove: jest.fn() }));
   mockDark = false;
   mockSmallSheets.clear();
+  mockLiquidityForms.clear();
   mockPromptActive = false;
   await AsyncStorage.clear();
   await AsyncStorage.setItem('@hasCompletedOnboarding', 'true');
@@ -349,5 +354,14 @@ it.each([false, true])('uses the small sheet background for every content-sized 
     expect(options).toMatchObject({ sheetAllowedDetents: 'fitToContents' });
     expect(options).not.toHaveProperty('contentStyle');
     expect(options).not.toHaveProperty('sheetCornerRadius');
+  }
+});
+
+it('gives both iOS liquidity forms a fixed viewport for native keyboard scrolling', async () => {
+  (useWalletMode as jest.Mock).mockReturnValue({ cashierState: 'off', cashierUnlockRevision: 0 });
+  render(<AppNavigator />);
+  await waitFor(() => expect(mockLiquidityForms.size).toBe(2));
+  for (const options of mockLiquidityForms.values()) {
+    expect(options).toMatchObject({ presentation: 'modal', headerRight: expect.any(Function) });
   }
 });
