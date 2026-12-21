@@ -76,3 +76,10 @@ it.each([[401, 'session'], [429, 'limit']] as const)('distinguishes rejection %i
   global.fetch = jest.fn().mockResolvedValue(response(status, {}));
   await expect(sendShop('token', draft)).resolves.toEqual({ rejected: true, reason });
 });
+
+it('separates opening rules once and leaves blank hours out of the submission', () => {
+  const hours = 'Mo-Fr 09:00-18:00;\n\nSa 10:00-13:00\n2026 Dec 25 off';
+  expect(payload({ ...draft, hours }).extra_fields.opening_hours)
+    .toBe('Mo-Fr 09:00-18:00; Sa 10:00-13:00; 2026 Dec 25 off');
+  expect(payload(draft).extra_fields).not.toHaveProperty('opening_hours');
+});

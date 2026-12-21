@@ -1,3 +1,4 @@
+import { submittedHours } from './shopHours';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const api = 'https://api.btcmap.org/v4';
@@ -77,7 +78,7 @@ export function payload(d: ShopDraft) {
       Object.entries({
         address: d.address.trim(),
         website: d.website.trim(),
-        opening_hours: d.hours.trim(),
+        opening_hours: submittedHours(d.hours),
         payment_methods: [d.onchain && 'onchain', d.lightning && 'lightning', d.nfc && 'nfc'].filter(Boolean).join(','),
       }).filter(([, value]) => value)
     ),
