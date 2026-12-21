@@ -211,3 +211,66 @@ it('waits for the original POST when the sheet reopens mid-delivery', async () =
   await next.findByText('Submission #33');
   expect(request.mock.calls.filter(([url]) => url.endsWith('/place-submissions'))).toHaveLength(1);
 });
+
+const reviewIssue = {
+  user: { login: 'btcmap-bot' }, number: 123, state: 'closed',
+  body: '\nId: 71\nOrigin: user\n\nName (local): North',
+  labels: [{ name: 'type/location-submission' }, { name: 'import/user' }],
+};
+
+function reviewResponses(issues: unknown[], places: unknown[], comments: unknown[] = []) {
+  global.fetch = jest.fn(async (url: string) => ({
+    ok: true, status: 200, json: async () => url.includes('?source=') ? [] :
+      url.includes('/places/search') ? places : url.endsWith('/comments') ? comments : issues,
+  } as Response)) as typeof fetch;
+}
+
+it('tracks an archived receipt through review to a renamed published merchant without replacing the draft', async () => {
+  const wallet = 'merchant-archive-tracking';
+  await archiveShop(wallet, { step: 'review', draft: shop, outcome: 'received', id: 71 });
+  await saveShop(wallet, { step: 'details', draft: { ...shop, name: 'Second' } });
+  mockResults([{ id: 71, lat: 42, lon: 10, name: 'North', ticket_url: 'https://gitea.btcmap.org/teambtcmap/btcmap-data/issues/123' }], []);
+  const view = render(<ShopSubmissionScreen walletId={wallet} onClose={jest.fn()} />);
+  fireEvent.press(await view.findByText('North'));
+  fireEvent.press(view.getByText('Check submission'));
+  expect(await view.findByText('Your submission is open for review.')).toBeTruthy();
+  expect(view.getByText('View review ticket')).toBeTruthy();
+  reviewResponses([{ ...reviewIssue, labels: [...reviewIssue.labels, { name: 'status/added' }] }],
+    [{ id: 98, name: 'North Coffee', lat: 42.0001, lon: 10.0002 }],
+    [{ body: 'Added https://btcmap.org/merchant/98' }]);
+  fireEvent.press(view.getByText('Check submission'));
+  await view.findByText(/pin shows its published location/);
+  expect(view.getByText('North Coffee')).toBeTruthy();
+  expect(view.getByText('View matching shop on map')).toBeTruthy();
+  expect((await readShop(wallet))?.draft.name).toBe('Second');
+});
+
+it('does not present a neighboring namesake as an approved shop after rejection', async () => {
+  const wallet = 'merchant-rejected';
+  await saveShop(wallet, { step: 'review', draft: shop, outcome: 'received', id: 71 });
+  reviewResponses([{ ...reviewIssue, labels: [...reviewIssue.labels, { name: 'status/rejected' }] }],
+    [{ id: 100, name: 'North', lat: 42, lon: 10 }]);
+  const view = render(<ShopSubmissionScreen walletId={wallet} onClose={jest.fn()} />);
+  fireEvent.press(await view.findByText('North'));
+  fireEvent.press(view.getByText('Check submission'));
+  await view.findByText(/declined this submission/);
+  expect(view.queryByText('Submitted for review')).toBeNull();
+  expect(view.queryByText('View matching shop on map')).toBeNull();
+  expect(view.getByText('View review ticket')).toBeTruthy();
+});
+
+it('ignores a partial ID, verification ticket, other author and unrelated origins', async () => {
+  const wallet = 'merchant-no-outcome';
+  await saveShop(wallet, { step: 'review', draft: shop, outcome: 'received', id: 71 });
+  reviewResponses([
+    { ...reviewIssue, body: 'Id: 710\nOrigin: user' },
+    { ...reviewIssue, labels: [{ name: 'type/location-verification' }] },
+    { ...reviewIssue, user: { login: 'another' } },
+    { ...reviewIssue, body: 'Id: 71\nOrigin: square' },
+  ], []);
+  const view = render(<ShopSubmissionScreen walletId={wallet} onClose={jest.fn()} />);
+  fireEvent.press(await view.findByText('North'));
+  fireEvent.press(view.getByText('Check submission'));
+  await view.findByText(/has not confirmed the outcome/);
+  expect(view.queryByText('View review ticket')).toBeNull();
+});

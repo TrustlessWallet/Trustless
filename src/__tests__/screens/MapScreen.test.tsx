@@ -364,3 +364,23 @@ it('lets the user refresh saved places after an offline lookup', async () => {
   await act(async () => { fireEvent.press(view.getByLabelText('Retry loading places')); });
   expect(mutate).toHaveBeenCalledTimes(1);
 });
+
+it('refreshes an older merchant dataset when returning to the map without requesting GPS again', async () => {
+  const now = jest.spyOn(Date, 'now').mockReturnValue(10000);
+  try {
+    const mutate = jest.fn().mockResolvedValue([]);
+    (useSWR as jest.Mock).mockReturnValue({ data: [], isLoading: false, mutate });
+    (useIsFocused as jest.Mock).mockReturnValue(true);
+    (Location.requestForegroundPermissionsAsync as jest.Mock).mockResolvedValue({ status: 'denied' });
+    const view = render(<MapScreen />);
+    await act(async () => {});
+    expect(mutate).not.toHaveBeenCalled();
+    (useIsFocused as jest.Mock).mockReturnValue(false);
+    view.rerender(<MapScreen />);
+    now.mockReturnValue(90000);
+    (useIsFocused as jest.Mock).mockReturnValue(true);
+    view.rerender(<MapScreen />);
+    expect(mutate).toHaveBeenCalledTimes(1);
+    view.unmount();
+  } finally { now.mockRestore(); }
+});

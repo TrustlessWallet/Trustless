@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef, useMemo } from 'react';
-import { StyleSheet, View, TouchableOpacity, ActivityIndicator, Platform, ScrollView } from 'react-native';
+import { AppState, StyleSheet, View, TouchableOpacity, ActivityIndicator, Platform, ScrollView } from 'react-native';
 import MapView, { Region } from 'react-native-maps';
 import * as Location from 'expo-location';
 import useSWR from 'swr';
@@ -106,6 +106,22 @@ export default function MapScreen({ onAddShop }: { onAddShop?: (region: Region) 
       setClosingSheet(false);
     }
   }, [isFocused, closingSheet]);
+  // SWR's browser focus events do not track native tabs or app resumes.
+  const lastRefresh = useRef(Date.now());
+  useEffect(() => {
+    if (!isFocused) return;
+    const refresh = () => {
+      if (isValidating || Date.now() - lastRefresh.current < 60000) return;
+      lastRefresh.current = Date.now();
+      void mutate().catch(() => {});
+    };
+    refresh();
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') refresh();
+    });
+    return () => sub.remove();
+  }, [isFocused, isValidating, mutate]);
+
   const hasRequestedLocation = useRef(false);
 
   useEffect(() => {
