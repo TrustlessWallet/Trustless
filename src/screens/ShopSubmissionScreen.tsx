@@ -1,3 +1,4 @@
+import OpeningHoursField from '../components/OpeningHoursField';
 import { ActionButton } from '../components/ActionButton';
 import AnimatedSuccess from '../components/AnimatedSuccess';
 import { TerminalSearchInput } from '../components/TerminalSearchInput';
@@ -937,7 +938,7 @@ export default function ShopSubmissionScreen({ walletId, initialPin, onClose }: 
               <>
                 {field('Street address (optional)', d.address, (address) => edit({ address }))}
                 {field('Website (optional)', d.website, (website) => edit({ website }))}
-                {field('Opening hours (optional)', d.hours, (hours) => edit({ hours }))}
+                <OpeningHoursField value={d.hours} disabled={busy} onChange={hours => edit({ hours })} />
               </>
             )}
             {button('Review shop', () => review(), true)}

@@ -607,7 +607,7 @@ const WalletScreen = () => {
                                 onPress={() => navigation.navigate('BackupDisclaimer', { walletId: activeWallet.id })}
                             >
                                 <Text style={styles.backupReminderText}>Back up recovery phrase</Text>
-                                <Feather name="chevron-right" size={14} color={theme.colors.bitcoin} />
+                                <Feather name="chevron-right" size={14} color={theme.colors.primary} />
                             </TouchableOpacity>}
                             <View style={styles.headerRow}>
                                 {!watchOnly && <TouchableOpacity
