@@ -8,7 +8,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
     "eas-build-post-install": "node src/scripts/write-version.js",
     "prestart": "node src/scripts/write-version.js",
-    "preios": "node src/scripts/write-version.js",
+    "preios": "node src/scripts/write-version.js && node src/scripts/sync-ios-version.js",
     "preandroid": "node src/scripts/write-version.js",
     "start": "expo start",
     "android": "expo run:android",
