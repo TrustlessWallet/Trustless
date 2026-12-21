@@ -1,6 +1,6 @@
 import { ActionButton } from '../components/ActionButton';
 import { useAppNotice } from '../components/AppNotice';
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { View, StyleSheet, TouchableOpacity, ActivityIndicator, TextInput, Alert, ScrollView, Keyboard } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -12,7 +12,6 @@ import { useTheme } from '../contexts/ThemeContext';
 import { Theme } from '../constants/theme';
 import { authenticate_transaction_action } from '../services/authState';
 import { calculateTransactionMetrics, calculateVSize, fetchFeeEstimates, fetchUTXOs, broadcastTransaction } from '../services/bitcoin';
-import { useKeyboardScroll } from '../hooks/useKeyboardScroll';
 
 export const LightningTopUpScreen: React.FC = () => {
     const { activeWallet, isLightningInitialized } = useWallet();
@@ -30,9 +29,7 @@ const TransferForm = () => {
     const { theme, isDark } = useTheme();
     const styles = useMemo(() => getStyles(theme), [theme]);
 
-    const { scrollViewRef, handleInputFocus } = useKeyboardScroll({
-        basePaddingBottom: styles.scrollContent.paddingBottom,
-    });
+    const scrollViewRef = useRef<ScrollView>(null);
 
     const MIN_TOPUP_SATS = 546;
 
@@ -315,6 +312,7 @@ const TransferForm = () => {
                 <ScrollView
                     ref={scrollViewRef}
                     contentContainerStyle={styles.scrollContent}
+                    automaticallyAdjustKeyboardInsets
                     keyboardShouldPersistTaps="handled"
                     showsVerticalScrollIndicator={true}
                     bounces={false}
@@ -384,7 +382,6 @@ const TransferForm = () => {
                             keyboardType="numeric"
                             value={amountStr}
                             onChangeText={handleAmountChange}
-                            onFocus={handleInputFocus}
                             placeholder={`0.00`}
                             editable={!executing && reviewStatus !== 'reviewing'}
                             rightElement={<Text style={styles.currencyLabel}>sats</Text>}
@@ -469,7 +466,6 @@ const getStyles = (theme: Theme) => StyleSheet.create({
     },
     scrollContent: {
         padding: 24,
-        paddingBottom: 400,
         flexGrow: 1,
     },
     balanceContainer: {
